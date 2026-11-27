@@ -1,0 +1,196 @@
+rules_version = '2';
+
+// Modelo de segurança (plano gratuito, sem Cloud Functions):
+//  - Reservas públicas são gravadas pelo navegador, mas SÓ passam se as regras validarem tudo.
+//  - A disponibilidade é derivada dos documentos trips/{tripId}/occupiedSeats/{seat}.
+//    Criar um desses documentos só é permitido junto com uma reserva confirmada (mesma transação),
+//    e um documento existente nunca pode ser sobrescrito => dois usuários não ocupam o mesmo assento.
+//  - Reservas (dados pessoais) só podem ser lidas e canceladas por administradores.
+//  - Administradores = usuários autenticados com documento ativo em adminUsers/{uid},
+//    criado apenas pelo Console do Firebase (nunca pelo app).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Funções auxiliares ----------
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/adminUsers/$(request.auth.uid))
+        && get(/databases/$(database)/documents/adminUsers/$(request.auth.uid)).data.active == true;
+    }
+
+    function isText(v, min, max) {
+      return v is string && v.size() >= min && v.size() <= max;
+    }
+
+    function validPhone(p) {
+      return p is string && p.matches('^\\+[1-9][0-9]{9,14}$');
+    }
+
+    function seatPath(tripId, seatNumber) {
+      return /databases/$(database)/documents/trips/$(tripId)/occupiedSeats/$(string(seatNumber));
+    }
+
+    // ---------- Administradores ----------
+
+    match /adminUsers/{uid} {
+      // Cada usuário só consegue ler o próprio documento (usado para liberar o painel).
+      allow get: if isSignedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    // ---------- Ônibus ----------
+
+    function validBus(d) {
+      return d.keys().hasOnly(['plate', 'label', 'category', 'status', 'seatNumbers', 'layout'])
+        && d.keys().hasAll(['plate', 'label', 'category', 'status', 'seatNumbers', 'layout'])
+        && isText(d.plate, 1, 20)
+        && isText(d.label, 1, 80)
+        && isText(d.category, 1, 60)
+        && d.status in ['active', 'inactive']
+        && d.seatNumbers is list
+        && d.seatNumbers.size() >= 1
+        && d.seatNumbers.size() <= 80
+        && d.layout is map;
+    }
+
+    match /buses/{busId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validBus(request.resource.data);
+      allow delete: if false;
+    }
+
+    // ---------- Motoristas (dados internos) ----------
+
+    match /drivers/{driverId} {
+      allow read, create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['name', 'active'])
+        && isText(request.resource.data.name, 2, 100)
+        && request.resource.data.active is bool;
+      allow delete: if false;
+    }
+
+    // ---------- Viagens ----------
+
+    function validTrip(d) {
+      return d.keys().hasOnly(['busId', 'driverId', 'origin', 'destination', 'departureAt', 'arrivalAt', 'status', 'acceptingReservations'])
+        && d.keys().hasAll(['busId', 'driverId', 'origin', 'destination', 'departureAt', 'status', 'acceptingReservations'])
+        && isText(d.busId, 1, 128)
+        && exists(/databases/$(database)/documents/buses/$(d.busId))
+        && isText(d.driverId, 1, 128)
+        && isText(d.origin, 2, 80)
+        && isText(d.destination, 2, 80)
+        && d.departureAt is timestamp
+        && (!('arrivalAt' in d) || d.arrivalAt == null || (d.arrivalAt is timestamp && d.arrivalAt > d.departureAt))
+        && d.status in ['scheduled', 'cancelled', 'completed']
+        && d.acceptingReservations is bool;
+    }
+
+    match /trips/{tripId} {
+      // Público: apenas viagens agendadas e abertas a reservas.
+      allow get, list: if isAdmin()
+        || (resource.data.status == 'scheduled' && resource.data.acceptingReservations == true);
+      allow create, update: if isAdmin() && validTrip(request.resource.data);
+      allow delete: if false;
+
+      // ---------- Assentos ocupados (projeção pública, sem dados pessoais) ----------
+
+      match /occupiedSeats/{seat} {
+        allow read: if true;
+
+        // Ocupar um assento: somente na mesma transação que cria a reserva confirmada correspondente.
+        // Como não existe regra de update, um assento já ocupado nunca é sobrescrito.
+        allow create: if request.resource.data.keys().hasOnly(['reservationId', 'createdAt'])
+          && request.resource.data.createdAt == request.time
+          && isText(request.resource.data.reservationId, 1, 128)
+          && seat.matches('^[0-9]{1,3}$')
+          && existsAfter(/databases/$(database)/documents/reservations/$(request.resource.data.reservationId))
+          && getAfter(/databases/$(database)/documents/reservations/$(request.resource.data.reservationId)).data.tripId == tripId
+          && getAfter(/databases/$(database)/documents/reservations/$(request.resource.data.reservationId)).data.status == 'confirmed'
+          && int(seat) in getAfter(/databases/$(database)/documents/reservations/$(request.resource.data.reservationId)).data.seats;
+
+        allow update: if false;
+
+        // Liberar um assento: somente administrador e somente junto com o cancelamento da reserva.
+        allow delete: if isAdmin()
+          && getAfter(/databases/$(database)/documents/reservations/$(resource.data.reservationId)).data.status == 'cancelled'
+          && int(seat) in getAfter(/databases/$(database)/documents/reservations/$(resource.data.reservationId)).data.seats;
+      }
+    }
+
+    // ---------- Reservas (dados pessoais) ----------
+
+    // Cada assento da reserva precisa ter o documento de ocupação criado na mesma operação.
+    // As regras não têm laços, então a verificação é desenrolada até o limite de 6 assentos.
+    function claimed(d, i) {
+      return d.seats.size() <= i || existsAfter(seatPath(d.tripId, d.seats[i]));
+    }
+
+    function seatIsInt(d, i) {
+      return d.seats.size() <= i || d.seats[i] is int;
+    }
+
+    function allSeatsClaimed(d) {
+      return claimed(d, 0) && claimed(d, 1) && claimed(d, 2)
+        && claimed(d, 3) && claimed(d, 4) && claimed(d, 5);
+    }
+
+    function tripAcceptsSeats(d) {
+      let trip = get(/databases/$(database)/documents/trips/$(d.tripId)).data;
+      let bus = get(/databases/$(database)/documents/buses/$(trip.busId)).data;
+      return trip.status == 'scheduled'
+        && trip.acceptingReservations == true
+        && trip.departureAt > request.time
+        && d.seats.hasOnly(bus.seatNumbers);
+    }
+
+    function validNewReservation(d) {
+      return d.keys().hasOnly(['tripId', 'seats', 'passengerName', 'phone', 'status', 'createdAt'])
+        && d.keys().hasAll(['tripId', 'seats', 'passengerName', 'phone', 'status', 'createdAt'])
+        && d.status == 'confirmed'
+        && d.createdAt == request.time
+        && isText(d.tripId, 1, 128)
+        && isText(d.passengerName, 3, 100)
+        && validPhone(d.phone)
+        && d.seats is list
+        && d.seats.size() >= 1
+        && d.seats.size() <= 6
+        && seatIsInt(d, 0) && seatIsInt(d, 1) && seatIsInt(d, 2)
+        && seatIsInt(d, 3) && seatIsInt(d, 4) && seatIsInt(d, 5)
+        && d.seats.toSet().size() == d.seats.size()
+        && tripAcceptsSeats(d)
+        && allSeatsClaimed(d);
+    }
+
+    function validCancellation(reservationId) {
+      return resource.data.status == 'confirmed'
+        && request.resource.data.status == 'cancelled'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt', 'cancelledBy'])
+        && request.resource.data.cancelledAt == request.time
+        && request.resource.data.cancelledBy == request.auth.uid
+        && existsAfter(/databases/$(database)/documents/auditLogs/$('cancel_' + reservationId));
+    }
+
+    match /reservations/{reservationId} {
+      allow get, list: if isAdmin();
+      allow create: if validNewReservation(request.resource.data);
+      allow update: if isAdmin() && validCancellation(reservationId);
+      allow delete: if false;
+    }
+
+    // ---------- Auditoria ----------
+
+    match /auditLogs/{logId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['action', 'actorUid', 'targetType', 'targetId', 'createdAt', 'meta'])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}
