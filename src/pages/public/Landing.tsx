@@ -1,6 +1,14 @@
+import { Suspense, lazy, useState } from 'react';
 import { COMPANY } from '../../config';
 import { SearchForm } from '../../components/trips/SearchForm';
 import { LinkButton } from '../../components/ui/Button';
+import { HeroStatic } from '../../components/landing/HeroStatic';
+import { JourneyBoundary } from '../../components/landing/JourneyBoundary';
+import { useMediaQuery } from '../../components/landing/useMediaQuery';
+import { hasWebGL } from '../../components/landing/webgl';
+
+// three/R3F ficam em um chunk separado: o texto do hero (HeroStatic) aparece sem esperar o WebGL.
+const BusJourney = lazy(() => import('../../components/landing/BusJourney'));
 
 const steps = [
   { n: '1', title: 'Consulte a viagem', text: 'Informe origem, destino e data para ver as viagens programadas.' },
@@ -16,15 +24,24 @@ const perks = [
 ];
 
 export function Landing() {
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const [webgl] = useState(hasWebGL);
+
   return (
     <>
-      <section className="bg-brand-800 text-white">
-        <div className="mx-auto max-w-6xl px-4 py-14 sm:py-20">
-          <p className="text-sm font-semibold uppercase tracking-widest text-accent-400">{COMPANY.name}</p>
-          <h1 className="mt-3 max-w-3xl text-4xl font-extrabold leading-tight sm:text-5xl">Escolha seu assento e viaje com tranquilidade.</h1>
-          <p className="mt-4 max-w-2xl text-lg text-brand-100">Consulte as viagens programadas, veja o mapa do ônibus e reserve em poucos passos.</p>
+      {webgl ? (
+        <JourneyBoundary fallback={<HeroStatic />}>
+          <Suspense fallback={<HeroStatic />}>
+            <BusJourney reducedMotion={reducedMotion} />
+          </Suspense>
+        </JourneyBoundary>
+      ) : (
+        <HeroStatic />
+      )}
 
-          <div className="mt-8 rounded-lg bg-surface p-5 text-ink shadow-lg sm:p-6">
+      <section id="buscar" tabIndex={-1} className="scroll-mt-4 bg-brand-800 text-white focus:outline-none">
+        <div className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
+          <div className="rounded-lg bg-surface p-5 text-ink shadow-lg sm:p-6">
             <SearchForm />
           </div>
         </div>

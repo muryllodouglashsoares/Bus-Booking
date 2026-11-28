@@ -9,6 +9,8 @@ interface ImportMetaEnv {
   readonly VITE_COMPANY_NAME?: string;
   readonly VITE_COMPANY_PHONE?: string;
   readonly VITE_COMPANY_EMAIL?: string;
+  /** URL opcional de um modelo .glb do ônibus para a landing (substitui o modelo procedural). */
+  readonly VITE_BUS_GLB_URL?: string;
 }
 
 interface ImportMeta {
