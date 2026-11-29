@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" role="img" aria-label="Rota Certa">
+  <rect width="48" height="48" rx="11" fill="#11264d"/>
+  <path d="M15 38V11h11.5a7.7 7.7 0 0 1 0 15.4H15" fill="none" stroke="#fff" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M25.5 27 30 32.6" fill="none" stroke="#f2a900" stroke-width="5.6" stroke-linecap="round"/>
+  <circle cx="36.4" cy="38.6" r="3.3" fill="#f2a900"/>
+</svg>

@@ -14,6 +14,8 @@ export const DEFAULT_FOV = 38;
 
 const LOOK_DISTANCE = 6;
 const AISLE_PITCH = -0.06;
+/** Rampa de aceleração/desaceleração do corredor (fração do trecho). Compartilhada com `progressAtZ`. */
+const AISLE_RAMP = 0.08;
 const WORLD_UP: Vec3 = [0, 1, 0];
 
 export interface PoseOptions {
@@ -199,6 +201,32 @@ function rowAt(d: BusDims, z: number): number {
   return Math.min(d.rows, Math.floor((z - first) / d.rowPitch) + 1);
 }
 
+/**
+ * Progresso do scroll (0…1) em que a câmera atinge a coordenada `z` durante a travessia do corredor.
+ * Inverte `cruise` por bisseção (é monótona), então serve para ancorar textos em fileiras reais.
+ * Fora do corredor, devolve o início/fim do trecho.
+ */
+export function progressAtZ(dims: BusDims, z: number): number {
+  const k = keysFor(dims, false);
+  const target = clamp01((z - k.aisleStartZ) / (k.aisleEndZ - k.aisleStartZ));
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (cruise(mid, AISLE_RAMP) < target) lo = mid;
+    else hi = mid;
+  }
+  return lerp(TIMELINE.entryEnd, TIMELINE.aisleEnd, (lo + hi) / 2);
+}
+
+/**
+ * Progresso do scroll em que a câmera cruza a fronteira de fileira `row` (0 = borda dianteira da fileira 1,
+ * `rows` = borda traseira da última; aceita frações, ex.: 3.5 é o meio da fileira 4).
+ */
+export function progressAtRow(dims: BusDims, row: number): number {
+  return progressAtZ(dims, dims.rowZs[0] - dims.rowPitch / 2 + row * dims.rowPitch);
+}
+
 /** Pose da câmera e estado da cena para um progresso 0…1. Função pura, sem three. */
 export function getCameraPose(progress: number, dims: BusDims, opts: PoseOptions = {}): CameraPose {
   const p = clamp01(progress);
@@ -225,7 +253,7 @@ export function getCameraPose(progress: number, dims: BusDims, opts: PoseOptions
     phase = 'entry';
   } else if (p < TIMELINE.aisleEnd) {
     const u = (p - TIMELINE.entryEnd) / (TIMELINE.aisleEnd - TIMELINE.entryEnd);
-    const z = lerp(k.aisleStartZ, k.aisleEndZ, cruise(u, 0.08));
+    const z = lerp(k.aisleStartZ, k.aisleEndZ, cruise(u, AISLE_RAMP));
     // balanço de 1–2 cm e olhar levemente à frente, em função da posição (não do tempo)
     const env = smoothstep(0.42, 0.48, p) * (1 - smoothstep(0.88, 0.92, p));
     position = [0.018 * Math.sin(z * 1.7) * env, dims.eyeY + 0.012 * Math.sin(z * 2.9 + 1) * env, z];

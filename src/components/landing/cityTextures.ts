@@ -119,3 +119,25 @@ export function createSidewalkTexture(): THREE.CanvasTexture {
   }
   return tex(c, true);
 }
+
+/** Placa azul de ponto de ônibus (pictograma branco), como a da referência. */
+export function createStopSignTexture(): THREE.CanvasTexture {
+  const [c, ctx] = canvas(128, 192);
+  ctx.fillStyle = '#2c55a0';
+  ctx.fillRect(0, 0, 128, 192);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(6, 6, 116, 180);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.roundRect(30, 46, 68, 78, 12);
+  ctx.fill();
+  ctx.fillStyle = '#2c55a0';
+  ctx.fillRect(38, 56, 52, 28); // para-brisa
+  ctx.fillRect(38, 96, 14, 6); // faróis
+  ctx.fillRect(76, 96, 14, 6);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(40, 124, 12, 14); // rodas
+  ctx.fillRect(76, 124, 12, 14);
+  return tex(c, false);
+}

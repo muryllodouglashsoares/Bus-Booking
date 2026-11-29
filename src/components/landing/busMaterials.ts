@@ -27,6 +27,30 @@ export function createGlowTexture(): THREE.CanvasTexture {
   return texture;
 }
 
+/** Trama fina do tecido dos bancos, usada só como relevo (bump). Em tons de cinza, repete em cada face. */
+function createWeaveTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#808080';
+    ctx.fillRect(0, 0, 64, 64);
+    for (let y = 0; y < 64; y += 4) {
+      for (let x = 0; x < 64; x += 4) {
+        const over = ((x + y) / 4) % 2 === 0;
+        ctx.fillStyle = over ? '#b4b4b4' : '#4c4c4c';
+        ctx.fillRect(x, y, 3, 3);
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(7, 7);
+  return texture;
+}
+
 /** Letreiro de LED (âmbar, com grade de pontos) do alto do para-brisa. */
 function createSignTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -37,10 +61,10 @@ function createSignTexture(): THREE.CanvasTexture {
     ctx.fillStyle = '#050607';
     ctx.fillRect(0, 0, 512, 80);
     ctx.fillStyle = '#ffb21f';
-    ctx.font = '700 46px ui-monospace, Menlo, Consolas, monospace';
+    ctx.font = '700 52px ui-monospace, Menlo, Consolas, monospace';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`${COMPANY.name.toUpperCase()} · EXPRESSO`, 256, 42);
+    ctx.fillText(COMPANY.name.toUpperCase(), 256, 42);
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     for (let x = 0; x < 512; x += 4) ctx.fillRect(x, 0, 1.4, 80);
     for (let y = 0; y < 80; y += 4) ctx.fillRect(0, y, 512, 1.4);
@@ -147,7 +171,8 @@ export function createBusMaterials(dims: BusDims): BusMaterials {
   const rackLed = new THREE.MeshBasicMaterial({ color: '#4a5560' });
   const drl = new THREE.MeshBasicMaterial({ color: '#f2faff', toneMapped: false });
   const liner = new THREE.MeshLambertMaterial({ color: '#d2dbe0', emissive: new THREE.Color('#ffe0b0'), emissiveIntensity: 0.05 });
-  const seat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, emissive: new THREE.Color('#ffd9a0'), emissiveIntensity: 0.02 });
+  const weave = createWeaveTexture();
+  const seat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0, bumpMap: weave, bumpScale: 0.4, emissive: new THREE.Color('#ffd9a0'), emissiveIntensity: 0.02 });
   const metal = new THREE.MeshStandardMaterial({ color: '#c9d1d7', metalness: 1, roughness: 0.2, side: THREE.DoubleSide });
   const tire = new THREE.MeshStandardMaterial({ color: '#0d1114', roughness: 0.92, metalness: 0 });
   const dark = new THREE.MeshLambertMaterial({ color: '#0a1218' });
@@ -183,7 +208,7 @@ export function createBusMaterials(dims: BusDims): BusMaterials {
     black: new THREE.MeshStandardMaterial({ color: '#06090c', roughness: 0.5, metalness: 0.2 }),
   };
 
-  const owned: Array<{ dispose: () => void }> = [glow, sign, paint, tail, ceiling, rackLed, liner, seat, metal, tire, dark, plastic, tailHalo, headHalo, groundGlow, drl, ...Object.values(parts)];
+  const owned: Array<{ dispose: () => void }> = [glow, sign, weave, paint, tail, ceiling, rackLed, liner, seat, metal, tire, dark, plastic, tailHalo, headHalo, groundGlow, drl, ...Object.values(parts)];
 
   return {
     parts,

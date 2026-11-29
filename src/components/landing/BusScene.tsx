@@ -53,8 +53,8 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }:
   const smoothed = useRef(reducedMotion ? 0 : progressRef.current);
 
   const sky = useMemo(createSky, []);
-  const fog = useMemo(() => new THREE.Fog('#3b7ea3', 30, 125), []);
-  const background = useMemo(() => new THREE.Color('#0a2233'), []);
+  const fog = useMemo(() => new THREE.Fog('#8a5a82', 30, 125), []);
+  const background = useMemo(() => new THREE.Color('#0a1630'), []);
   useEffect(() => () => sky.dispose(), [sky]);
 
   // frameloop="demand": cada mudança de scroll pede um novo frame.
@@ -89,7 +89,7 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }:
     if (bus.current) bus.current.rotation.y = pose.busYaw;
 
     sky.update(camera, pose.darkness);
-    fog.color.copy(sky.horizon);
+    fog.color.copy(sky.fog);
     cityApi.current?.update(reducedMotion ? 0 : travelAt(smoothed.current), pose.darkness);
 
     scene.environmentIntensity = 1 - 0.45 * pose.darkness;
@@ -108,8 +108,8 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }:
       <primitive object={fog} attach="fog" />
       <primitive object={sky.mesh} />
       <ambientLight ref={ambient} intensity={0.6} />
-      <directionalLight ref={moon} position={[10, 12, -10]} intensity={2.2} color="#dbe9f4" />
-      <directionalLight ref={warm} position={[-8, 3, 14]} intensity={0.9} color="#ffb97a" />
+      <directionalLight ref={moon} position={[10, 12, -10]} intensity={2.2} color="#c9d4ff" />
+      <directionalLight ref={warm} position={[-8, 3, 14]} intensity={0.9} color="#ff9d5c" />
       {!compact && <pointLight ref={cabinLight} color="#ffd9a0" distance={10} decay={1.5} intensity={0} />}
       <City compact={compact} apiRef={cityApi} />
       <group ref={bus}>

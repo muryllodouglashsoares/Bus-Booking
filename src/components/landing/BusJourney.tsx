@@ -4,7 +4,7 @@ import BusScene from './BusScene';
 import { createBusDims } from './busDims';
 import { HeroCopy } from './HeroCopy';
 import { HeroStatic } from './HeroStatic';
-import { JourneyCaption } from './JourneyCaption';
+import { JourneyNarrative } from './JourneyNarrative';
 import { useMediaQuery } from './useMediaQuery';
 import { useScrollProgress } from './useScrollProgress';
 
@@ -17,8 +17,9 @@ interface Props {
 }
 
 /**
- * Jornada 3D guiada pelo scroll: container alto com um quadro `sticky` de 100dvh. O texto é HTML real,
- * fora do canvas; a cena (aria-hidden) só lê o progresso. O scroll nunca é interceptado.
+ * Jornada 3D guiada pelo scroll: container alto com um quadro `sticky` de 100dvh. Os textos (abertura e mensagens
+ * do percurso) são HTML real, fora do canvas, com opacidade ligada ao progresso; a cena (aria-hidden) só lê o
+ * progresso. O scroll nunca é interceptado.
  */
 export default function BusJourney({ reducedMotion }: Props) {
   const compact = useMediaQuery('(max-width: 1023px)');
@@ -40,9 +41,9 @@ export default function BusJourney({ reducedMotion }: Props) {
   if (lost) return <HeroStatic />;
 
   return (
-    <section ref={containerRef} className={reducedMotion ? 'relative' : 'relative h-[400vh] lg:h-[560vh]'}>
+    <section id="jornada" ref={containerRef} className={reducedMotion ? 'relative' : 'relative h-[500vh] lg:h-[620vh]'}>
       <div
-        className={`${reducedMotion ? 'relative h-dvh max-h-[56rem] min-h-[34rem]' : 'sticky top-0 h-dvh'} overflow-hidden bg-brand-800 text-white`}
+        className={`${reducedMotion ? 'relative h-dvh max-h-[56rem] min-h-[34rem]' : 'sticky top-0 h-dvh'} overflow-hidden bg-brand-900 text-white`}
       >
         <div aria-hidden="true" className="absolute inset-0">
           {near && (
@@ -57,7 +58,7 @@ export default function BusJourney({ reducedMotion }: Props) {
           )}
         </div>
         <HeroCopy subscribe={reducedMotion ? undefined : subscribe} />
-        {!reducedMotion && <JourneyCaption subscribe={subscribe} dims={dims} compact={compact} />}
+        {!reducedMotion && <JourneyNarrative subscribe={subscribe} dims={dims} compact={compact} />}
       </div>
     </section>
   );

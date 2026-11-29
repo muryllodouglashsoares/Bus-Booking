@@ -98,7 +98,7 @@ const WALL_TINTS: string[][] = [
   ['#878d92', '#a09c93', '#6f7c85', '#918780'],
 ];
 const SHOP_COLORS = ['#ffcf86', '#ffe9c4', '#ffb27a', '#bfe3ff', '#ffd9a0', '#3a4a56'];
-const AWNING_COLORS = ['#f2a900', '#c24d3a', '#2f6b8c', '#3b7d5a', '#8a5aa8'];
+const AWNING_COLORS = ['#f2a900', '#c24d3a', '#2c55a0', '#3b7d5a', '#8a5aa8'];
 
 export interface CityGeometry {
   facades: THREE.BufferGeometry[]; // um por estilo

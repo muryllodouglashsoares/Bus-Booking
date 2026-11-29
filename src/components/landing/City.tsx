@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createGlowTexture } from './busMaterials';
 import { STREET, buildCityGeometry, buildStreetFurniture, rng } from './cityGen';
-import { createAsphaltTexture, createFacadeTextures, createSidewalkTexture } from './cityTextures';
+import { createAsphaltTexture, createFacadeTextures, createSidewalkTexture, createStopSignTexture } from './cityTextures';
 
 /**
  * Cidade ao redor da rua: via com faixas, calçadas e meios-fios, prédios em quatro fileiras (as duas de trás são
@@ -85,7 +85,8 @@ export default function City({ compact, apiRef }: Props) {
     const walk = createSidewalkTexture();
     walk.repeat.set(4 / 2, LEN / 2);
     const cars = createCarGeometries();
-    return { geo, furniture, facadeTex, glow, asphalt, walk, cars };
+    const stopSign = createStopSignTexture();
+    return { geo, furniture, facadeTex, glow, asphalt, walk, cars, stopSign };
   }, [compact]);
 
   const mats = useMemo(() => {
@@ -112,7 +113,11 @@ export default function City({ compact, apiRef }: Props) {
       signal: new THREE.MeshBasicMaterial({ color: '#ff3b2f', toneMapped: false }),
       signalDim: new THREE.MeshBasicMaterial({ color: '#16241a' }),
       signalGreen: new THREE.MeshBasicMaterial({ color: '#35e07a', toneMapped: false }),
-      sign: new THREE.MeshLambertMaterial({ color: '#2f6b8c' }),
+      sign: new THREE.MeshLambertMaterial({ color: '#2c55a0' }),
+      shelter: new THREE.MeshStandardMaterial({ color: '#1b2433', roughness: 0.55, metalness: 0.6 }),
+      shelterGlass: new THREE.MeshLambertMaterial({ color: '#9fb4d8', transparent: true, opacity: 0.22, depthWrite: false }),
+      wood: new THREE.MeshLambertMaterial({ color: '#6a4a30' }),
+      stopSign: new THREE.MeshBasicMaterial({ map: data.stopSign, color: '#c3cde6' }),
     };
   }, [data]);
 
@@ -154,7 +159,7 @@ export default function City({ compact, apiRef }: Props) {
   const carData = useMemo(() => {
     const r = rng(303);
     const list: Array<{ x: number; z0: number; k: number; dir: 1 | -1; color: THREE.Color }> = [];
-    const palette = ['#d9dde0', '#1d2a34', '#9a2b2b', '#2f6b8c', '#c9a227', '#3a3f44', '#e8e8e8', '#4b7f5c'];
+    const palette = ['#d9dde0', '#1d2a34', '#9a2b2b', '#2c55a0', '#c9a227', '#3a3f44', '#e8e8e8', '#4b7f5c'];
     const pick = () => new THREE.Color(palette[Math.floor(r() * palette.length)]);
     for (let i = 0; i < 6; i++) list.push({ x: -3.6, z0: -120 + i * 38 + r() * 12, k: 1.85, dir: 1, color: pick() });
     for (let i = 0; i < 4; i++) list.push({ x: -7.1, z0: -100 + i * 55 + r() * 14, k: 1.7, dir: 1, color: pick() });
@@ -214,7 +219,7 @@ export default function City({ compact, apiRef }: Props) {
         t.map.dispose();
         t.emissive.dispose();
       });
-      [data.glow, data.asphalt, data.walk].forEach((t) => t.dispose());
+      [data.glow, data.asphalt, data.walk, data.stopSign].forEach((t) => t.dispose());
       Object.values(mats).forEach((m) => (Array.isArray(m) ? m.forEach((x) => x.dispose()) : m.dispose()));
     },
     [data, mats],
@@ -235,6 +240,13 @@ export default function City({ compact, apiRef }: Props) {
       sigDot: new THREE.SphereGeometry(0.09, 8, 6),
       signPlate: new THREE.CircleGeometry(0.4, 20),
       signPole: new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6),
+      shelterRoof: new THREE.BoxGeometry(1.9, 0.12, 3.9),
+      shelterPost: new THREE.BoxGeometry(0.08, 2.5, 0.08),
+      shelterPane: new THREE.BoxGeometry(0.03, 1.9, 3.6),
+      benchSeat: new THREE.BoxGeometry(0.5, 0.06, 2.4),
+      benchBack: new THREE.BoxGeometry(0.05, 0.45, 2.4),
+      shelterLamp: new THREE.BoxGeometry(0.3, 0.04, 1.6),
+      stopPlate: new THREE.BoxGeometry(0.5, 0.75, 0.04),
     }),
     [],
   );
@@ -327,6 +339,21 @@ export default function City({ compact, apiRef }: Props) {
             <mesh geometry={g.signPlate} material={mats.sign} position={[-0.05, 2.6, 0]} rotation={[0, -Math.PI / 2, 0]} />
           </group>
         ))}
+
+        {/* abrigo de ponto (aberto para a rua), com banco, luminária acesa e poça de luz, como na referência */}
+        <group position={[8.2, 0.14, -9.6]}>
+          <mesh geometry={g.shelterRoof} material={mats.shelter} position={[0, 2.55, 0]} />
+          {[-1.8, 1.8].flatMap((z) => [-0.8, 0.8].map((x) => <mesh key={`${x}:${z}`} geometry={g.shelterPost} material={mats.shelter} position={[x, 1.25, z]} />))}
+          <mesh geometry={g.shelterPane} material={mats.shelterGlass} position={[0.8, 1.15, 0]} renderOrder={1} />
+          <mesh geometry={g.benchSeat} material={mats.wood} position={[0.45, 0.5, 0]} />
+          <mesh geometry={g.benchBack} material={mats.wood} position={[0.68, 0.78, 0]} />
+          <mesh geometry={g.shelterLamp} material={mats.lampHead} position={[0, 2.47, 0]} />
+          <mesh geometry={g.pool} material={mats.pool} position={[-0.3, 0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[0.6, 0.6, 1]} />
+        </group>
+        <group position={[6.7, 0.14, -3.6]}>
+          <mesh geometry={g.signPole} material={mats.pole} position={[0, 1.2, 0]} />
+          <mesh geometry={g.stopPlate} material={mats.stopSign} position={[-0.03, 2.3, 0]} rotation={[0, -Math.PI / 2, 0]} />
+        </group>
       </group>
 
       {/* carros (coordenadas do mundo; a posição vem do deslocamento) */}

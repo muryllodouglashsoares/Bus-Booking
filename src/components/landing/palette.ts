@@ -4,13 +4,13 @@
  * runtime com segurança; se um token mudar em `index.css`, atualize aqui.
  */
 export const PALETTE = {
-  brand50: '#eaf1f5',
-  brand100: '#d2e1ea',
-  brand300: '#8fb2c6',
-  brand500: '#2f6b8c',
-  brand700: '#14465f',
-  brand800: '#0e2f44',
-  brand900: '#0a2233',
+  brand50: '#eef2fa',
+  brand100: '#d9e2f3',
+  brand300: '#93a9d6',
+  brand500: '#2c55a0',
+  brand700: '#1a3a73',
+  brand800: '#11264d',
+  brand900: '#0a1630',
   accent400: '#f7be3a',
   accent500: '#f2a900',
   line: '#d9dde1',

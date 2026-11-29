@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
-/* Tokens do sistema visual (espelham as variáveis do arquivo do Figma). */
+/* Tokens do sistema visual (espelham as variáveis do arquivo do Figma "Rota Certa — direção visual e design system"). */
 @theme {
   --font-sans: "Figtree Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 
-  /* Marca: azul-petróleo */
-  --color-brand-50: #eaf1f5;
-  --color-brand-100: #d2e1ea;
-  --color-brand-300: #8fb2c6;
-  --color-brand-500: #2f6b8c;
-  --color-brand-700: #14465f;
-  --color-brand-800: #0e2f44;
-  --color-brand-900: #0a2233;
+  /* Marca: azul-marinho de fim de tarde (o azul da carroceria e do céu da cena 3D) */
+  --color-brand-50: #eef2fa;
+  --color-brand-100: #d9e2f3;
+  --color-brand-300: #93a9d6;
+  --color-brand-500: #2c55a0;
+  --color-brand-700: #1a3a73;
+  --color-brand-800: #11264d;
+  --color-brand-900: #0a1630;
 
   /* Ação: âmbar (sinalização rodoviária) */
   --color-accent-100: #fdf0cc;
@@ -31,13 +31,13 @@
   --color-danger-bg: #fbe9e7;
 
   /* Assentos: dois estados de disponibilidade + destaque de seleção */
-  --color-seat-free-border: #14465f;
+  --color-seat-free-border: #1a3a73;
   --color-seat-occupied-bg: #e4e7ea;
   --color-seat-occupied-fg: #6b7884;
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
 }
 
 html { color-scheme: light; }

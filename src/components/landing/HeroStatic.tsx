@@ -7,7 +7,7 @@ import { HeroCopy } from './HeroCopy';
  */
 export function HeroStatic() {
   return (
-    <section className="relative min-h-dvh overflow-hidden bg-brand-800 text-white">
+    <section id="jornada" className="relative min-h-dvh overflow-hidden bg-brand-900 text-white">
       <div
         aria-hidden="true"
         className="absolute inset-x-0 bottom-10 flex justify-center lg:inset-y-0 lg:bottom-auto lg:left-auto lg:right-0 lg:w-1/2 lg:items-center"

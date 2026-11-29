@@ -20,6 +20,9 @@ function colored(source: THREE.BufferGeometry, hex: string, m?: THREE.Matrix4): 
   return g;
 }
 
+/** Tecido dos bancos: âmbar da marca (o amarelo dos bancos da referência), capa de cabeça em creme. */
+const SEAT_FABRIC = { cushion: '#d9a021', back: '#c48d14', headrest: '#ece3c8' } as const;
+
 const T = (x: number, y: number, z: number, rx = 0): THREE.Matrix4 =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)), new THREE.Vector3(1, 1, 1));
 
@@ -27,11 +30,15 @@ const T = (x: number, y: number, z: number, rx = 0): THREE.Matrix4 =>
 export function createSeatGeometry(): THREE.BufferGeometry {
   const parts = [
     colored(new THREE.BoxGeometry(0.3, 0.24, 0.28), '#0a1218', T(0, 0.12, 0.02)),
-    colored(new RoundedBoxGeometry(0.42, 0.14, 0.46, 2, 0.05), PALETTE.brand500, T(0, 0.33, 0)),
-    colored(new RoundedBoxGeometry(0.42, 0.6, 0.11, 2, 0.05), PALETTE.brand700, T(0, 0.74, 0.21, 0.1)),
+    colored(new RoundedBoxGeometry(0.42, 0.14, 0.46, 3, 0.055), SEAT_FABRIC.cushion, T(0, 0.33, 0)),
+    colored(new RoundedBoxGeometry(0.42, 0.6, 0.11, 3, 0.05), SEAT_FABRIC.back, T(0, 0.74, 0.21, 0.1)),
     colored(new RoundedBoxGeometry(0.05, 0.42, 0.14, 1, 0.02), PALETTE.brand800, T(-0.215, 0.62, 0.15)),
     colored(new RoundedBoxGeometry(0.05, 0.42, 0.14, 1, 0.02), PALETTE.brand800, T(0.215, 0.62, 0.15)),
-    colored(new RoundedBoxGeometry(0.3, 0.15, 0.09, 1, 0.04), '#dfa21f', T(0, 1.13, 0.235, 0.1)),
+    // apoios de braço
+    colored(new RoundedBoxGeometry(0.06, 0.05, 0.34, 1, 0.02), PALETTE.brand900, T(-0.2, 0.52, -0.02)),
+    colored(new RoundedBoxGeometry(0.06, 0.05, 0.34, 1, 0.02), PALETTE.brand900, T(0.2, 0.52, -0.02)),
+    // capa de cabeça clara, como nos rodoviários
+    colored(new RoundedBoxGeometry(0.3, 0.15, 0.09, 2, 0.04), SEAT_FABRIC.headrest, T(0, 1.13, 0.235, 0.1)),
   ];
   const merged = mergeGeometries(parts, false);
   parts.forEach((p) => p.dispose());

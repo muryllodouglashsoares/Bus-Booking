@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 
-const C_DUSK = { horizon: new THREE.Color('#3b7ea3'), mid: new THREE.Color('#164563'), zenith: new THREE.Color('#071b2e'), glow: new THREE.Color('#e9a766') };
-const C_NIGHT = { horizon: new THREE.Color('#10364f'), mid: new THREE.Color('#0a2538'), zenith: new THREE.Color('#030c16'), glow: new THREE.Color('#7a5a3a') };
+// Entardecer da referência: horizonte alaranjado, faixa roxa e zênite índigo.
+const C_DUSK = { horizon: new THREE.Color('#e0825a'), mid: new THREE.Color('#6a4a8c'), zenith: new THREE.Color('#141a46'), glow: new THREE.Color('#ffa863') };
+const C_NIGHT = { horizon: new THREE.Color('#3a2c5c'), mid: new THREE.Color('#1a1f4a'), zenith: new THREE.Color('#070b24'), glow: new THREE.Color('#8a5a4a') };
 
 /** Cúpula de céu com gradiente e brilho no horizonte. Acompanha a câmera, então nunca "chega" ao fim. */
 export function createSky() {
@@ -12,6 +13,8 @@ export function createSky() {
     uGlow: { value: new THREE.Color() },
     uGlowAmount: { value: 0.3 },
   };
+  /** Cor da névoa: mais escura que o horizonte, para os prédios distantes virarem silhueta roxa e não pêssego. */
+  const fog = new THREE.Color();
   const geometry = new THREE.SphereGeometry(180, 24, 16);
   const material = new THREE.ShaderMaterial({
     uniforms,
@@ -40,6 +43,7 @@ export function createSky() {
   return {
     mesh,
     horizon: uniforms.uHorizon.value as THREE.Color,
+    fog,
     update(camera: THREE.Camera, darkness: number): void {
       mesh.position.copy(camera.position);
       uniforms.uHorizon.value.copy(C_DUSK.horizon).lerp(C_NIGHT.horizon, darkness);
@@ -47,6 +51,7 @@ export function createSky() {
       uniforms.uZenith.value.copy(C_DUSK.zenith).lerp(C_NIGHT.zenith, darkness);
       uniforms.uGlow.value.copy(C_DUSK.glow).lerp(C_NIGHT.glow, darkness);
       uniforms.uGlowAmount.value = 0.3 * (1 - 0.7 * darkness);
+      fog.copy(uniforms.uHorizon.value).lerp(uniforms.uMid.value, 0.62);
     },
     dispose(): void {
       geometry.dispose();

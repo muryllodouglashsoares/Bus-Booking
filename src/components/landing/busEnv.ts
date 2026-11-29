@@ -11,9 +11,9 @@ export function createCityEnvironment(renderer: THREE.WebGLRenderer): THREE.WebG
 
   const dome = new THREE.SphereGeometry(50, 32, 16);
   const colors: number[] = [];
-  const zenith = new THREE.Color('#0a2238');
-  const horizon = new THREE.Color('#6a9db9');
-  const ground = new THREE.Color('#0b1620');
+  const zenith = new THREE.Color('#141a46');
+  const horizon = new THREE.Color('#c9785f');
+  const ground = new THREE.Color('#120f1e');
   const c = new THREE.Color();
   const pos = dome.getAttribute('position');
   for (let i = 0; i < pos.count; i++) {
@@ -37,10 +37,10 @@ export function createCityEnvironment(renderer: THREE.WebGLRenderer): THREE.WebG
     scene.add(m);
     owned.push(geo, mat);
   };
-  panel(34, 12, [18, 30, -22], '#e8f3ff', 5); // luz principal, alta e à frente
+  panel(34, 12, [18, 30, -22], '#dfe6ff', 5); // luz principal, alta e à frente
   panel(4, 26, [-32, 12, 18], '#ffc27a', 3.2); // contraluz quente, de poste
-  panel(4, 22, [30, 8, 24], '#9fd0ff', 2.4);
-  panel(30, 30, [0, 46, 0], '#9cc4e8', 0.9); // céu
+  panel(4, 22, [30, 8, 24], '#a9b8ff', 2.4);
+  panel(30, 30, [0, 46, 0], '#8f9ee0', 0.9); // céu
   for (const [x, z] of [[-34, -10], [34, -22], [-12, 40], [20, 38]] as const) panel(2.4, 1.6, [x, 5, z], '#ffd9a0', 4);
 
   const pmrem = new THREE.PMREMGenerator(renderer);

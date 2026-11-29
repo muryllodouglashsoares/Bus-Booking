@@ -4,6 +4,7 @@ import { SearchForm } from '../../components/trips/SearchForm';
 import { LinkButton } from '../../components/ui/Button';
 import { HeroStatic } from '../../components/landing/HeroStatic';
 import { JourneyBoundary } from '../../components/landing/JourneyBoundary';
+import { JourneyStatic } from '../../components/landing/JourneyStatic';
 import { useMediaQuery } from '../../components/landing/useMediaQuery';
 import { hasWebGL } from '../../components/landing/webgl';
 
@@ -39,44 +40,48 @@ export function Landing() {
         <HeroStatic />
       )}
 
-      <section id="buscar" tabIndex={-1} className="scroll-mt-4 bg-brand-800 text-white focus:outline-none">
-        <div className="mx-auto max-w-6xl px-4 py-10 sm:py-14">
-          <div className="rounded-lg bg-surface p-5 text-ink shadow-lg sm:p-6">
+      {(reducedMotion || !webgl) && <JourneyStatic />}
+
+      <section id="buscar" tabIndex={-1} className="scroll-mt-4 bg-brand-900 text-white focus:outline-none">
+        <div className="mx-auto max-w-6xl px-4 py-14 sm:py-20">
+          <h2 className="text-balance text-3xl font-extrabold tracking-tight sm:text-4xl">Para onde você vai?</h2>
+          <p className="mt-3 max-w-[48ch] text-brand-100">Informe a origem, o destino e a data. Você escolhe o assento no mapa na etapa seguinte.</p>
+          <div className="mt-8 rounded-md bg-surface p-5 text-ink sm:p-6">
             <SearchForm />
           </div>
         </div>
       </section>
 
-      <section id="como-funciona" className="mx-auto max-w-6xl scroll-mt-4 px-4 py-14">
-        <h2 className="text-3xl font-bold text-brand-800">Como funciona a reserva</h2>
-        <ol className="mt-8 grid gap-8 md:grid-cols-3">
+      <section id="como-funciona" className="mx-auto max-w-6xl scroll-mt-4 px-4 py-16 sm:py-20">
+        <h2 className="text-3xl font-extrabold tracking-tight text-brand-800">Como funciona a reserva</h2>
+        <ol className="mt-10 grid gap-10 md:grid-cols-3 md:gap-8">
           {steps.map((s) => (
-            <li key={s.n} className="flex gap-4">
-              <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent-500 text-lg font-extrabold text-brand-900">{s.n}</span>
-              <div>
-                <h3 className="text-lg font-semibold">{s.title}</h3>
-                <p className="mt-1 text-muted">{s.text}</p>
-              </div>
+            <li key={s.n} className="relative border-t-2 border-brand-100 pt-6">
+              {/* a rota: um ponto por etapa sobre a linha; é uma sequência de verdade, então a ordem é informação */}
+              <span aria-hidden="true" className="absolute -top-[7px] left-0 h-3 w-3 rounded-full bg-accent-500" />
+              <p className="text-sm font-semibold text-muted">Etapa {s.n}</p>
+              <h3 className="mt-1 text-xl font-bold text-ink">{s.title}</h3>
+              <p className="mt-2 max-w-[38ch] text-muted">{s.text}</p>
             </li>
           ))}
         </ol>
       </section>
 
-      <section className="border-y border-line bg-surface">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 lg:grid-cols-[1fr_1.4fr]">
+      <section id="sobre" className="scroll-mt-4 border-t border-line bg-surface">
+        <div className="mx-auto grid max-w-6xl gap-12 px-4 py-16 sm:py-20 lg:grid-cols-[1fr_1.5fr]">
           <div>
-            <h2 className="text-3xl font-bold text-brand-800">Sobre a empresa</h2>
-            <p className="mt-4 text-muted">{COMPANY.about}</p>
-            <LinkButton to="/viagens" variant="secondary" className="mt-6">Ver todas as viagens</LinkButton>
+            <h2 className="text-3xl font-extrabold tracking-tight text-brand-800">Sobre a empresa</h2>
+            <p className="mt-4 max-w-[44ch] text-muted">{COMPANY.about}</p>
+            <LinkButton to="/viagens" variant="secondary" className="mt-8">Ver todas as viagens</LinkButton>
           </div>
-          <ul className="grid gap-x-8 gap-y-6 sm:grid-cols-2">
+          <dl>
             {perks.map((p) => (
-              <li key={p.title} className="border-l-4 border-accent-500 pl-4">
-                <h3 className="font-semibold text-ink">{p.title}</h3>
-                <p className="mt-1 text-sm text-muted">{p.text}</p>
-              </li>
+              <div key={p.title} className="grid gap-1 border-t border-line py-5 sm:grid-cols-[13rem_1fr] sm:gap-6">
+                <dt className="font-semibold text-ink">{p.title}</dt>
+                <dd className="text-muted">{p.text}</dd>
+              </div>
             ))}
-          </ul>
+          </dl>
         </div>
       </section>
     </>
