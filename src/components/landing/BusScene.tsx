@@ -1,18 +1,22 @@
-import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BusLayout } from '../../domain/types';
 import { BusModel } from './BusModel';
 import { createBusDims, type BusDims } from './busDims';
-import { DEFAULT_FOV, getCameraPose, type CameraPose } from './cameraPath';
-import { PALETTE } from './palette';
+import { createCityEnvironment } from './busEnv';
+import { DEFAULT_FOV, clamp01, cruise, getCameraPose, type CameraPose } from './cameraPath';
+import City, { type CityApi } from './City';
+import { createSky } from './Sky';
 import type { Subscribe } from './useScrollProgress';
 
 const GlbBus = lazy(() => import('./GlbBus'));
 const GLB_URL = import.meta.env.VITE_BUS_GLB_URL;
 
-const C_SKY = new THREE.Color(PALETTE.brand800);
-const C_NIGHT = new THREE.Color(PALETTE.brand900);
+/** Deslocamento total da rua (m) durante a jornada: dá a sensação de que o ônibus parte e viaja pela cidade. */
+const TRAVEL = 70;
+/** O ônibus fica parado até o embarque terminar; depois acelera, cruza e desacelera ao fim. */
+const travelAt = (p: number): number => TRAVEL * cruise(clamp01((p - 0.3) / 0.67), 0.25);
 
 export interface BusSceneProps {
   layout: BusLayout;
@@ -21,42 +25,6 @@ export interface BusSceneProps {
   compact: boolean;
   reducedMotion: boolean;
   onContextLost: () => void;
-}
-
-/** Estrada simples: asfalto, bordas e faixa central tracejada. Tudo fosco e sem sombras. */
-function Road() {
-  const dashes = useRef<THREE.InstancedMesh>(null);
-  const count = 36;
-  useLayoutEffect(() => {
-    const mesh = dashes.current;
-    if (!mesh) return;
-    const m = new THREE.Matrix4();
-    for (let i = 0; i < count; i++) mesh.setMatrixAt(i, m.makeTranslation(0, 0.03, -105 + i * 6));
-    mesh.instanceMatrix.needsUpdate = true;
-  }, []);
-
-  return (
-    <>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]}>
-        <planeGeometry args={[400, 400]} />
-        <meshLambertMaterial color="#0c1a25" />
-      </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
-        <planeGeometry args={[11, 320]} />
-        <meshLambertMaterial color="#1b2a35" />
-      </mesh>
-      {[-5, 5].map((x) => (
-        <mesh key={x} position={[x, 0.025, 0]}>
-          <boxGeometry args={[0.16, 0.01, 320]} />
-          <meshBasicMaterial color="#cfd8de" />
-        </mesh>
-      ))}
-      <instancedMesh ref={dashes} args={[undefined, undefined, count]} frustumCulled={false}>
-        <boxGeometry args={[0.18, 0.01, 2.4]} />
-        <meshBasicMaterial color={PALETTE.accent400} />
-      </instancedMesh>
-    </>
-  );
 }
 
 interface StageProps {
@@ -68,23 +36,40 @@ interface StageProps {
   reducedMotion: boolean;
 }
 
-/** Câmera dirigida pelo progresso do scroll (com amortecimento), luzes, fundo e névoa. */
+/** Câmera dirigida pelo progresso do scroll (com amortecimento), luzes, céu, névoa e cidade. */
 function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }: StageProps) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const invalidate = useThree((s) => s.invalidate);
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
 
   const bus = useRef<THREE.Group>(null);
   const ambient = useRef<THREE.AmbientLight>(null);
   const moon = useRef<THREE.DirectionalLight>(null);
+  const warm = useRef<THREE.DirectionalLight>(null);
   const cabinLight = useRef<THREE.PointLight>(null);
+  const cityApi = useRef<CityApi | null>(null);
   const poseRef = useRef<CameraPose>(getCameraPose(0, dims, { compact }));
   const smoothed = useRef(reducedMotion ? 0 : progressRef.current);
 
-  const background = useMemo(() => new THREE.Color(PALETTE.brand800), []);
-  const fog = useMemo(() => new THREE.Fog(PALETTE.brand800, 16, 90), []);
+  const sky = useMemo(createSky, []);
+  const fog = useMemo(() => new THREE.Fog('#3b7ea3', 30, 125), []);
+  const background = useMemo(() => new THREE.Color('#0a2233'), []);
+  useEffect(() => () => sky.dispose(), [sky]);
 
   // frameloop="demand": cada mudança de scroll pede um novo frame.
   useEffect(() => subscribe(() => invalidate()), [subscribe, invalidate]);
+
+  // reflexos procedurais para pintura, cromados e vidros
+  useEffect(() => {
+    const env = createCityEnvironment(gl);
+    scene.environment = env.texture;
+    invalidate();
+    return () => {
+      scene.environment = null;
+      env.dispose();
+    };
+  }, [gl, scene, invalidate]);
 
   useFrame((state, delta) => {
     const target = reducedMotion ? 0 : progressRef.current;
@@ -103,10 +88,14 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }:
     camera.lookAt(...pose.lookAt);
     if (bus.current) bus.current.rotation.y = pose.busYaw;
 
-    background.copy(C_SKY).lerp(C_NIGHT, pose.darkness);
-    fog.color.copy(background);
-    if (ambient.current) ambient.current.intensity = (compact ? 0.85 : 0.65) + pose.cabin * (compact ? 0.35 : 0.15);
-    if (moon.current) moon.current.intensity = 2.1 * (1 - 0.5 * pose.darkness);
+    sky.update(camera, pose.darkness);
+    fog.color.copy(sky.horizon);
+    cityApi.current?.update(reducedMotion ? 0 : travelAt(smoothed.current), pose.darkness);
+
+    scene.environmentIntensity = 1 - 0.45 * pose.darkness;
+    if (ambient.current) ambient.current.intensity = (compact ? 0.62 : 0.42) + pose.cabin * (compact ? 0.35 : 0.15);
+    if (moon.current) moon.current.intensity = 1.5 * (1 - 0.5 * pose.darkness);
+    if (warm.current) warm.current.intensity = 0.55 * (1 - 0.4 * pose.darkness);
     if (cabinLight.current) {
       cabinLight.current.intensity = pose.cabin * 12;
       cabinLight.current.position.set(pose.position[0], pose.position[1] + 0.3, pose.position[2]);
@@ -117,11 +106,12 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }:
     <>
       <primitive object={background} attach="background" />
       <primitive object={fog} attach="fog" />
-      <ambientLight ref={ambient} intensity={0.65} />
-      <directionalLight ref={moon} position={[10, 12, -10]} intensity={2.1} color="#dbe9f4" />
-      <directionalLight position={[-6, 4, 14]} intensity={0.45} color="#7fa8c4" />
+      <primitive object={sky.mesh} />
+      <ambientLight ref={ambient} intensity={0.6} />
+      <directionalLight ref={moon} position={[10, 12, -10]} intensity={2.2} color="#dbe9f4" />
+      <directionalLight ref={warm} position={[-8, 3, 14]} intensity={0.9} color="#ffb97a" />
       {!compact && <pointLight ref={cabinLight} color="#ffd9a0" distance={10} decay={1.5} intensity={0} />}
-      <Road />
+      <City compact={compact} apiRef={cityApi} />
       <group ref={bus}>
         {GLB_URL ? (
           <Suspense fallback={null}>

@@ -4,63 +4,23 @@ import * as THREE from 'three';
 import { hasAisle } from '../../domain/layout';
 import type { BusLayout } from '../../domain/types';
 import { BUS, type BusDims } from './busDims';
+import { RoundedBoxGeometry, createSeatGeometry, createWheelGeometries } from './busGeometry';
+import { createBusMaterials } from './busMaterials';
+import { SHELL, axleZs, buildBodyParts, type PartName } from './busSurface';
 import type { CameraPose } from './cameraPath';
 import { PALETTE } from './palette';
 
 /**
- * Ônibus procedural (oco), 1 unidade = 1 m. Frente em -Z, traseira em +Z, porta dianteira no lado +X.
- * O interior é gerado de `BusLayout`, então a quantidade e a disposição dos bancos batem com o produto.
+ * Ônibus rodoviário procedural, 1 unidade = 1 m. Frente em -Z, traseira em +Z, porta dianteira no lado +X.
+ * A carroceria (casca arredondada, janelas, vidros, faróis...) vem de `busSurface.ts`; aqui ficam materiais,
+ * rodas, retrovisores, teto e o interior gerado de `BusLayout` (a quantidade de bancos bate com o produto).
  *
  * Para usar um modelo real, defina `VITE_BUS_GLB_URL` (ver `BusScene.tsx` e `GlbBus.tsx`).
  */
 
 const SEAT_W = 0.45;
 const AISLE_W = 0.5;
-const SEAT_DEPTH = 0.46;
-
-const C_TAIL_OFF = new THREE.Color('#4a0d10');
-const C_TAIL_ON = new THREE.Color('#ff2b24');
-const C_LAMP_OFF = new THREE.Color('#3b3326');
-const C_LAMP_ON = new THREE.Color('#ffe7b8');
-
-function rect(x0: number, x1: number, y0: number, y1: number): THREE.Path {
-  const path = new THREE.Path();
-  path.moveTo(x0, y0);
-  path.lineTo(x1, y0);
-  path.lineTo(x1, y1);
-  path.lineTo(x0, y1);
-  path.closePath();
-  return path;
-}
-
-/** Lateral no plano (s, y), com s = -z. Janelas alinhadas às fileiras; a lateral +X tem o vão da porta dianteira. */
-function sideShape(d: BusDims, door: boolean): THREE.Shape {
-  const half = d.length / 2;
-  const top = d.height - BUS.roof;
-  const shape = new THREE.Shape();
-  shape.moveTo(-half, BUS.baseY);
-  shape.lineTo(half, BUS.baseY);
-  shape.lineTo(half, top);
-  shape.lineTo(-half, top);
-  shape.closePath();
-  for (const z of d.rowZs) shape.holes.push(rect(-z - BUS.windowWidth / 2, -z + BUS.windowWidth / 2, BUS.windowY0, BUS.windowY1));
-  if (door) shape.holes.push(rect(-d.doorZ - BUS.doorWidth / 2, -d.doorZ + BUS.doorWidth / 2, 0.6, 2.95));
-  return shape;
-}
-
-/** Frente ou traseira, com uma abertura para o vidro. */
-function panelShape(d: BusDims, halfW: number, y0: number, y1: number): THREE.Shape {
-  const hw = d.width / 2 - BUS.wall;
-  const top = d.height - BUS.roof;
-  const shape = new THREE.Shape();
-  shape.moveTo(-hw, BUS.baseY);
-  shape.lineTo(hw, BUS.baseY);
-  shape.lineTo(hw, top);
-  shape.lineTo(-hw, top);
-  shape.closePath();
-  shape.holes.push(rect(-halfW, halfW, y0, y1));
-  return shape;
-}
+const PART_ORDER: PartName[] = ['skin', 'liner', 'reveal', 'rubber', 'black', 'white', 'chrome', 'drl', 'amber', 'tail', 'sign', 'lens', 'glass'];
 
 function seatX(layout: BusLayout, col: number): number {
   const left = layout.aisleAfterColumn;
@@ -68,90 +28,15 @@ function seatX(layout: BusLayout, col: number): number {
   return col <= left ? -(half + (left - col) * SEAT_W + SEAT_W / 2) : half + (col - left - 1) * SEAT_W + SEAT_W / 2;
 }
 
-function createGlowTexture(): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, 'rgba(255,255,255,1)');
-    g.addColorStop(0.25, 'rgba(255,255,255,0.55)');
-    g.addColorStop(1, 'rgba(255,255,255,0)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 128, 128);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-}
-
-function Seats({ layout, dims }: { layout: BusLayout; dims: BusDims }) {
-  const cushions = useRef<THREE.InstancedMesh>(null);
-  const backs = useRef<THREE.InstancedMesh>(null);
-  const heads = useRef<THREE.InstancedMesh>(null);
-
-  useLayoutEffect(() => {
-    const c = cushions.current;
-    const b = backs.current;
-    const h = heads.current;
-    if (!c || !b || !h) return;
-    const m = new THREE.Matrix4();
-    layout.seats.forEach((seat, i) => {
-      const x = seatX(layout, seat.col);
-      const z = dims.rowZs[seat.row - 1];
-      c.setMatrixAt(i, m.makeTranslation(x, dims.floorY + 0.34, z));
-      b.setMatrixAt(i, m.makeTranslation(x, dims.floorY + 0.79, z + 0.2));
-      h.setMatrixAt(i, m.makeTranslation(x, dims.floorY + 1.18, z + 0.2));
-    });
-    c.instanceMatrix.needsUpdate = true;
-    b.instanceMatrix.needsUpdate = true;
-    h.instanceMatrix.needsUpdate = true;
-  }, [layout, dims]);
-
-  const count = layout.seats.length;
-  return (
-    <>
-      <instancedMesh ref={cushions} args={[undefined, undefined, count]} frustumCulled={false}>
-        <boxGeometry args={[SEAT_W - 0.03, 0.22, SEAT_DEPTH]} />
-        <meshLambertMaterial color={PALETTE.brand500} />
-      </instancedMesh>
-      <instancedMesh ref={backs} args={[undefined, undefined, count]} frustumCulled={false}>
-        <boxGeometry args={[SEAT_W - 0.03, 0.66, 0.12]} />
-        <meshLambertMaterial color={PALETTE.brand700} />
-      </instancedMesh>
-      <instancedMesh ref={heads} args={[undefined, undefined, count]} frustumCulled={false}>
-        <boxGeometry args={[SEAT_W - 0.14, 0.12, 0.14]} />
-        <meshLambertMaterial color={PALETTE.accent500} />
-      </instancedMesh>
-    </>
-  );
-}
-
-/** Vidros das janelas laterais (um plano instanciado por janela, voltado para ±X). */
-function WindowGlass({ dims }: { dims: BusDims }) {
+function Instances({ geometry, material, matrices }: { geometry: THREE.BufferGeometry; material: THREE.Material; matrices: THREE.Matrix4[] }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
-    const m = new THREE.Matrix4();
-    const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-    const s = new THREE.Vector3(1, 1, 1);
-    const y = (BUS.windowY0 + BUS.windowY1) / 2;
-    const x = dims.width / 2 - BUS.wall / 2;
-    dims.rowZs.forEach((z, i) => {
-      mesh.setMatrixAt(i * 2, m.compose(new THREE.Vector3(-x, y, z), q, s));
-      mesh.setMatrixAt(i * 2 + 1, m.compose(new THREE.Vector3(x, y, z), q, s));
-    });
+    matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.instanceMatrix.needsUpdate = true;
-  }, [dims]);
-
-  return (
-    <instancedMesh ref={ref} args={[undefined, undefined, dims.rows * 2]} frustumCulled={false}>
-      <planeGeometry args={[BUS.windowWidth, BUS.windowY1 - BUS.windowY0]} />
-      <meshBasicMaterial color={PALETTE.brand300} transparent opacity={0.12} side={THREE.DoubleSide} depthWrite={false} />
-    </instancedMesh>
-  );
+  }, [matrices]);
+  return <instancedMesh ref={ref} args={[geometry, material, matrices.length]} frustumCulled={false} />;
 }
 
 interface BusModelProps {
@@ -162,222 +47,201 @@ interface BusModelProps {
 
 export function BusModel({ layout, dims, poseRef }: BusModelProps) {
   const { width: W, height: H, length: L, floorY: FY, frontZ, rearZ } = dims;
-  const top = H - BUS.roof;
-  const innerW = W - 2 * (BUS.wall + BUS.liner);
+  const hw = W / 2;
+  const axles = useMemo(() => axleZs(dims), [dims]);
 
-  const shapes = useMemo(
+  const parts = useMemo(() => buildBodyParts(dims), [dims]);
+  const mats = useMemo(() => createBusMaterials(dims), [dims]);
+  const seatGeo = useMemo(createSeatGeometry, []);
+  const wheel = useMemo(createWheelGeometries, []);
+  const roundedBox = useMemo(
     () => ({
-      side: sideShape(dims, false),
-      sideDoor: sideShape(dims, true),
-      front: panelShape(dims, 1.0, 1.55, 2.85),
-      rear: panelShape(dims, 0.95, 1.5, 2.9),
+      ac: new RoundedBoxGeometry(1.15, 0.26, 2.5, 3, 0.12),
+      vent: new RoundedBoxGeometry(0.62, 0.14, 0.55, 2, 0.06),
+      fin: new RoundedBoxGeometry(0.07, 0.13, 0.42, 2, 0.03),
+      rack: new RoundedBoxGeometry(0.3, 0.1, 1, 2, 0.035),
+      dash: new RoundedBoxGeometry(2, 0.34, 0.5, 3, 0.1),
+      mirror: new RoundedBoxGeometry(0.2, 0.34, 0.1, 3, 0.045),
+      step: new RoundedBoxGeometry(0.4, 0.1, 0.9, 1, 0.02),
     }),
-    [dims],
+    [],
+  );
+  const misc = useMemo(
+    () => ({
+      arm: new THREE.CylinderGeometry(0.014, 0.014, 0.3, 8),
+      mirrorGlass: new THREE.PlaneGeometry(0.17, 0.3),
+      wheelSteer: new THREE.TorusGeometry(0.19, 0.022, 8, 24),
+      rail: new THREE.CapsuleGeometry(0.02, 1.2, 4, 8),
+      fan: new THREE.CylinderGeometry(0.2, 0.2, 0.02, 20),
+    }),
+    [],
   );
 
-  const glow = useMemo(createGlowTexture, []);
-  const mats = useMemo(
-    () => ({
-      tail: new THREE.MeshBasicMaterial({ color: C_TAIL_OFF, toneMapped: false }),
-      ceiling: new THREE.MeshBasicMaterial({ color: C_LAMP_OFF }),
-      tailHalo: new THREE.SpriteMaterial({ map: glow, color: '#ff2a1f', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, toneMapped: false }),
-      headHalo: new THREE.SpriteMaterial({ map: glow, color: '#fff1c9', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0.5, toneMapped: false }),
-      groundGlow: new THREE.MeshBasicMaterial({ map: glow, color: '#ff2a1f', blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0, toneMapped: false }),
-    }),
-    [glow],
-  );
   useEffect(
     () => () => {
-      glow.dispose();
-      Object.values(mats).forEach((m) => m.dispose());
+      Object.values(parts.geometries).forEach((g) => g.dispose());
+      mats.dispose();
+      seatGeo.dispose();
+      Object.values(wheel).forEach((g) => g.dispose());
+      Object.values(roundedBox).forEach((g) => g.dispose());
+      Object.values(misc).forEach((g) => g.dispose());
     },
-    [glow, mats],
+    [parts, mats, seatGeo, wheel, roundedBox, misc],
   );
 
-  // Lanternas, lâmpadas do teto e brilho traseiro seguem o progresso. Só materiais, sem re-render.
   useFrame(() => {
     const pose = poseRef.current;
-    mats.tail.color.copy(C_TAIL_OFF).lerp(C_TAIL_ON, pose.rearGlow);
-    mats.ceiling.color.copy(C_LAMP_OFF).lerp(C_LAMP_ON, pose.interiorLight);
-    mats.tailHalo.opacity = pose.rearGlow * 0.9;
-    mats.groundGlow.opacity = pose.rearGlow * 0.5;
+    mats.update(pose.rearGlow, pose.interiorLight, pose.darkness);
   });
 
-  const axleZ = [frontZ + 2.2, rearZ - 2.6];
-  const sideX = W / 2;
-  const stripeRear = rearZ - 0.1;
-  const stripeDoorEnd = dims.doorZ + BUS.doorWidth / 2 + 0.08;
+  const seatMatrices = useMemo(
+    () => layout.seats.map((seat) => new THREE.Matrix4().makeTranslation(seatX(layout, seat.col), FY, dims.rowZs[seat.row - 1])),
+    [layout, dims, FY],
+  );
+
+  const wheelData = useMemo(() => {
+    const base: THREE.Matrix4[] = [];
+    for (const z of axles) {
+      for (const side of [1, -1]) {
+        base.push(
+          new THREE.Matrix4().compose(
+            new THREE.Vector3(side * (hw - 0.07 - 0.155), SHELL.wheelY, z),
+            new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), (-side * Math.PI) / 2),
+            new THREE.Vector3(1, 1, 1),
+          ),
+        );
+      }
+    }
+    const local = (r: number, y: number, a: number): THREE.Matrix4 =>
+      new THREE.Matrix4().makeRotationY(a).multiply(new THREE.Matrix4().makeTranslation(r, y, 0));
+    const bolts: THREE.Matrix4[] = [];
+    const vents: THREE.Matrix4[] = [];
+    for (const w of base) {
+      for (let i = 0; i < 10; i++) bolts.push(w.clone().multiply(local(0.2, 0.134, (i / 10) * Math.PI * 2)));
+      for (let i = 0; i < 5; i++) vents.push(w.clone().multiply(local(0.2, 0.119, ((i + 0.5) / 5) * Math.PI * 2)));
+    }
+    return { base, bolts, vents };
+  }, [axles, hw]);
+
+  const lampPoints = useMemo(() => {
+    const out = (x: number, y: number, z: number, d: number): [number, number, number] => {
+      const s = parts.surface.at(x, y, z);
+      return [s.p[0] + s.n[0] * d, s.p[1] + s.n[1] * d, s.p[2] + s.n[2] * d];
+    };
+    return {
+      head: [-0.8, 0.8].map((x) => out(x, 0.98, frontZ, 0.12)),
+      tail: [-0.88, 0.88].map((x) => out(x, 1.04, rearZ, 0.12)),
+    };
+  }, [parts, frontZ, rearZ]);
+
+  const mirror = parts.mirrorAnchor.p;
+  const racksZ0 = dims.rowZs[0] - 0.45;
+  const racksZ1 = dims.rowZs[dims.rows - 1] + 0.55;
+  const floorZ0 = frontZ + 0.5;
+  const floorZ1 = rearZ - 0.35;
+  const floorLen = floorZ1 - floorZ0;
+  const floorMid = (floorZ0 + floorZ1) / 2;
+  const doorZ = dims.doorZ;
+  const aisleLen = L - 3.2;
+  const aisleMid = (frontZ + 1.6 + rearZ - 0.4) / 2;
 
   return (
     <group>
       {/* ── Carroceria ───────────────────────────────────────────── */}
-      <mesh rotation={[0, Math.PI / 2, 0]} position={[-sideX, 0, 0]}>
-        <extrudeGeometry args={[shapes.side, { depth: BUS.wall, bevelEnabled: false }]} />
-        <meshStandardMaterial color={PALETTE.brand500} roughness={0.5} metalness={0.15} />
+      {PART_ORDER.map((k) => (
+        <mesh key={k} geometry={parts.geometries[k]} material={mats.parts[k]} renderOrder={k === 'glass' || k === 'lens' ? 2 : 0} />
+      ))}
+
+      {/* subchassi, caixas de roda e degraus de embarque */}
+      <mesh position={[0, 0.28, floorMid]} material={mats.dark}>
+        <boxGeometry args={[2.2, 0.32, floorLen]} />
       </mesh>
-      <mesh rotation={[0, Math.PI / 2, 0]} position={[sideX - BUS.wall, 0, 0]}>
-        <extrudeGeometry args={[shapes.sideDoor, { depth: BUS.wall, bevelEnabled: false }]} />
-        <meshStandardMaterial color={PALETTE.brand500} roughness={0.5} metalness={0.15} />
+      <mesh position={[0, (0.44 + FY) / 2, floorMid]} material={mats.dark}>
+        <boxGeometry args={[1.4, FY - 0.44, floorLen]} />
       </mesh>
-      {/* revestimento interno claro (mesmos recortes) */}
-      <mesh rotation={[0, Math.PI / 2, 0]} position={[-sideX + BUS.wall, 0, 0]}>
-        <extrudeGeometry args={[shapes.side, { depth: BUS.liner, bevelEnabled: false }]} />
-        <meshLambertMaterial color="#e6ebee" />
-      </mesh>
-      <mesh rotation={[0, Math.PI / 2, 0]} position={[sideX - BUS.wall - BUS.liner, 0, 0]}>
-        <extrudeGeometry args={[shapes.sideDoor, { depth: BUS.liner, bevelEnabled: false }]} />
-        <meshLambertMaterial color="#e6ebee" />
+      {axles.flatMap((z) =>
+        [-1, 1].map((s) => (
+          <mesh key={`${z}:${s}`} position={[s * 0.93, 1.1, z]} material={mats.dark}>
+            <boxGeometry args={[0.5, 0.06, SHELL.archHalf * 2 + 0.05]} />
+          </mesh>
+        )),
+      )}
+      <mesh position={[0.99, 0.69, doorZ]} geometry={roundedBox.step} material={mats.plastic} scale={[0.5, 1, 1]} />
+      <mesh position={[0.75, 0.79, doorZ]} geometry={roundedBox.step} material={mats.plastic} scale={[0.4, 1, 1]} />
+      <mesh position={[1.0, FY + 0.65, doorZ - 0.42]} geometry={misc.rail} material={mats.metal} />
+
+      {/* rodas: pneu, aro, disco de freio, parafusos e aberturas de ventilação */}
+      <Instances geometry={wheel.tire} material={mats.tire} matrices={wheelData.base} />
+      <Instances geometry={wheel.rim} material={mats.metal} matrices={wheelData.base} />
+      <Instances geometry={wheel.disc} material={mats.dark} matrices={wheelData.base} />
+      <Instances geometry={wheel.bolt} material={mats.parts.chrome} matrices={wheelData.bolts} />
+      <Instances geometry={wheel.vent} material={mats.dark} matrices={wheelData.vents} />
+
+      {/* retrovisores com haste dupla */}
+      {[-1, 1].map((s) => (
+        <group key={s}>
+          <mesh geometry={misc.arm} material={mats.plastic} position={[s * (mirror[0] + 0.15), mirror[1] + 0.02, mirror[2] + 0.02]} rotation={[0, 0, Math.PI / 2]} />
+          <mesh geometry={misc.arm} material={mats.plastic} position={[s * (mirror[0] + 0.15), mirror[1] - 0.2, mirror[2] + 0.02]} rotation={[0, 0, Math.PI / 2]} />
+          <mesh geometry={roundedBox.mirror} material={mats.plastic} position={[s * (mirror[0] + 0.36), mirror[1] - 0.09, mirror[2] + 0.06]} rotation={[0, s * 0.18, 0]} />
+          <mesh geometry={misc.mirrorGlass} material={mats.metal} position={[s * (mirror[0] + 0.36), mirror[1] - 0.09, mirror[2] + 0.113]} rotation={[0, s * 0.18, 0]} />
+        </group>
+      ))}
+
+      {/* teto: unidades de ar-condicionado, ventilação e antena */}
+      <mesh geometry={roundedBox.ac} material={mats.parts.white} position={[0, H + 0.09, 1]} />
+      {[-0.3, 0.3].map((x) => (
+        <mesh key={x} geometry={misc.fan} material={mats.dark} position={[x, H + 0.225, 0.4]} />
+      ))}
+      <mesh geometry={roundedBox.vent} material={mats.parts.white} position={[0, H + 0.05, -2.3]} />
+      <mesh geometry={roundedBox.fin} material={mats.dark} position={[0, H + 0.03, 4.1]} />
+
+      {/* luzes e brilhos (halo barato com sprite aditivo, em vez de pós-processamento) */}
+      {lampPoints.tail.map((p, i) => (
+        <sprite key={`t${i}`} material={mats.tailHalo} position={p} scale={[1.7, 1.7, 1]} />
+      ))}
+      {lampPoints.head.map((p, i) => (
+        <sprite key={`h${i}`} material={mats.headHalo} position={p} scale={[1.3, 1.3, 1]} />
+      ))}
+      <mesh position={[0, 0.03, rearZ + 3.8]} rotation={[-Math.PI / 2, 0, 0]} material={mats.groundGlow}>
+        <planeGeometry args={[4.8, 7.5]} />
       </mesh>
 
-      <mesh position={[0, 0, frontZ]}>
-        <extrudeGeometry args={[shapes.front, { depth: 0.1, bevelEnabled: false }]} />
-        <meshStandardMaterial color={PALETTE.brand500} roughness={0.5} metalness={0.15} />
+      {/* ── Interior ─────────────────────────────────────────────── */}
+      <mesh position={[0, FY - 0.05, floorMid]} material={mats.dark}>
+        <boxGeometry args={[2.2, 0.1, floorLen]} />
       </mesh>
-      <mesh position={[0, 0, rearZ - 0.1]}>
-        <extrudeGeometry args={[shapes.rear, { depth: 0.1, bevelEnabled: false }]} />
-        <meshStandardMaterial color={PALETTE.brand500} roughness={0.5} metalness={0.15} />
-      </mesh>
-
-      {/* teto (claro) + forro interno + ar-condicionado */}
-      <mesh position={[0, H - BUS.roof / 2, 0]}>
-        <boxGeometry args={[W, BUS.roof, L]} />
-        <meshStandardMaterial color="#e9edf0" roughness={0.6} />
-      </mesh>
-      <mesh position={[0, H + 0.11, 1]}>
-        <boxGeometry args={[1.2, 0.22, 2.4]} />
-        <meshStandardMaterial color="#d2d9de" roughness={0.6} />
-      </mesh>
-      <mesh position={[0, top - 0.002, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[innerW, L - 0.2]} />
-        <meshLambertMaterial color="#e6ebee" />
-      </mesh>
-
-      {/* piso, bloco sob o piso (degrau da porta) e faixas luminosas do corredor */}
-      <mesh position={[0, FY - 0.05, 0]}>
-        <boxGeometry args={[innerW, 0.1, L - 0.2]} />
-        <meshLambertMaterial color="#2b3640" />
-      </mesh>
-      <mesh position={[0, (BUS.baseY + FY - 0.1) / 2, 0]}>
-        <boxGeometry args={[W - 0.16, FY - 0.1 - BUS.baseY, L - 0.2]} />
-        <meshStandardMaterial color={PALETTE.brand900} roughness={0.8} />
-      </mesh>
-      <mesh position={[0, FY + 0.002, (frontZ + 1.4 + rearZ - 0.3) / 2]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[AISLE_W - 0.04, L - 1.7]} />
+      <mesh position={[0, FY + 0.002, aisleMid]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[AISLE_W - 0.04, aisleLen]} />
         <meshLambertMaterial color="#3a4651" />
       </mesh>
       {[-AISLE_W / 2, AISLE_W / 2].map((x) => (
-        <mesh key={x} position={[x, FY + 0.005, (frontZ + 1.4 + rearZ - 0.3) / 2]}>
-          <boxGeometry args={[0.025, 0.008, L - 1.7]} />
+        <mesh key={x} position={[x, FY + 0.005, aisleMid]}>
+          <boxGeometry args={[0.025, 0.008, aisleLen]} />
           <meshBasicMaterial color={PALETTE.accent500} />
         </mesh>
       ))}
 
-      {/* lâmpadas do teto e bagageiros */}
+      <Instances geometry={seatGeo} material={mats.seat} matrices={seatMatrices} />
+
+      {/* bagageiros com fita de LED, e lâmpadas do teto */}
+      {[-0.93, 0.93].map((x) => (
+        <group key={x} position={[x, 2.8, (racksZ0 + racksZ1) / 2]}>
+          <mesh geometry={roundedBox.rack} material={mats.parts.white} scale={[1, 1, racksZ1 - racksZ0]} />
+          <mesh position={[x > 0 ? -0.14 : 0.14, -0.052, 0]} material={mats.rackLed}>
+            <boxGeometry args={[0.014, 0.012, racksZ1 - racksZ0 - 0.1]} />
+          </mesh>
+        </group>
+      ))}
       {[-0.55, 0.55].map((x) => (
-        <mesh key={x} position={[x, top - 0.015, 0.4]}>
-          <boxGeometry args={[0.12, 0.02, L - 3.4]} />
-          <primitive object={mats.ceiling} attach="material" />
-        </mesh>
-      ))}
-      {[-0.95, 0.95].map((x) => (
-        <mesh key={x} position={[x, 2.88, 0.9]}>
-          <boxGeometry args={[0.34, 0.05, L - 4]} />
-          <meshLambertMaterial color={PALETTE.brand100} />
+        <mesh key={x} position={[x, H - BUS.roof, (racksZ0 + racksZ1) / 2]} material={mats.ceiling}>
+          <boxGeometry args={[0.1, 0.02, racksZ1 - racksZ0]} />
         </mesh>
       ))}
 
-      {/* faixa âmbar lateral (a do lado da porta é interrompida no vão) */}
-      <mesh position={[-sideX - 0.006, 1.2, 0]}>
-        <boxGeometry args={[0.012, 0.18, L - 0.3]} />
-        <meshBasicMaterial color={PALETTE.accent500} />
-      </mesh>
-      <mesh position={[sideX + 0.006, 1.2, (stripeDoorEnd + stripeRear) / 2]}>
-        <boxGeometry args={[0.012, 0.18, stripeRear - stripeDoorEnd]} />
-        <meshBasicMaterial color={PALETTE.accent500} />
-      </mesh>
-
-      {/* vidros */}
-      <mesh position={[0, 2.2, frontZ + 0.05]}>
-        <planeGeometry args={[2.0, 1.3]} />
-        <meshBasicMaterial color={PALETTE.brand300} transparent opacity={0.22} side={THREE.DoubleSide} depthWrite={false} />
-      </mesh>
-      <mesh position={[0, 2.2, rearZ - 0.05]}>
-        <planeGeometry args={[1.9, 1.4]} />
-        <meshBasicMaterial color={PALETTE.brand300} transparent opacity={0.16} side={THREE.DoubleSide} depthWrite={false} />
-      </mesh>
-      <WindowGlass dims={dims} />
-
-      {/* rodas, para-choques e faróis */}
-      {axleZ.flatMap((z) =>
-        [-1, 1].map((side) => (
-          <group key={`${z}:${side}`} position={[side * (sideX - 0.02), 0.5, z]} rotation={[0, 0, Math.PI / 2]}>
-            <mesh>
-              <cylinderGeometry args={[0.5, 0.5, 0.28, 20]} />
-              <meshStandardMaterial color="#10161b" roughness={0.9} />
-            </mesh>
-            <mesh>
-              <cylinderGeometry args={[0.22, 0.22, 0.3, 12]} />
-              <meshStandardMaterial color="#9aa8b2" roughness={0.4} metalness={0.5} />
-            </mesh>
-          </group>
-        )),
-      )}
-      <mesh position={[0, 0.56, frontZ - 0.06]}>
-        <boxGeometry args={[W + 0.04, 0.18, 0.16]} />
-        <meshStandardMaterial color="#1a2832" roughness={0.7} />
-      </mesh>
-      <mesh position={[0, 0.56, rearZ + 0.06]}>
-        <boxGeometry args={[W + 0.04, 0.18, 0.16]} />
-        <meshStandardMaterial color="#1a2832" roughness={0.7} />
-      </mesh>
-      {[-0.85, 0.85].map((x) => (
-        <mesh key={x} position={[x, 0.95, frontZ - 0.005]}>
-          <boxGeometry args={[0.36, 0.16, 0.04]} />
-          <meshBasicMaterial color="#e8eef2" />
-        </mesh>
-      ))}
-      <mesh position={[0, 2.97, frontZ - 0.005]}>
-        <boxGeometry args={[1.2, 0.18, 0.03]} />
-        <meshBasicMaterial color={PALETTE.accent500} />
-      </mesh>
-      {[-0.9, 0.9].map((x) => (
-        <mesh key={x} position={[x, 1.05, rearZ + 0.02]}>
-          <boxGeometry args={[0.38, 0.2, 0.05]} />
-          <primitive object={mats.tail} attach="material" />
-        </mesh>
-      ))}
-      {/* halo barato (sprite aditivo) no lugar de pós-processamento */}
-      {[-0.9, 0.9].map((x) => (
-        <sprite key={x} material={mats.tailHalo} position={[x, 1.05, rearZ + 0.15]} scale={[1.7, 1.7, 1]} />
-      ))}
-      {[-0.85, 0.85].map((x) => (
-        <sprite key={x} material={mats.headHalo} position={[x, 0.95, frontZ - 0.12]} scale={[1.2, 1.2, 1]} />
-      ))}
-      <mesh position={[0, 0.03, rearZ + 3.8]} rotation={[-Math.PI / 2, 0, 0]}>
-        <planeGeometry args={[4.8, 7.5]} />
-        <primitive object={mats.groundGlow} attach="material" />
-      </mesh>
-
-      {/* ── Interior ─────────────────────────────────────────────── */}
-      <Seats layout={layout} dims={dims} />
-
-      {/* cabine do motorista */}
-      <mesh position={[0, FY + 0.275, frontZ + 0.35]}>
-        <boxGeometry args={[innerW, 0.55, 0.5]} />
-        <meshLambertMaterial color="#1c2a34" />
-      </mesh>
-      <mesh position={[-0.7, FY + 0.34, frontZ + 1.4]}>
-        <boxGeometry args={[0.5, 0.22, 0.5]} />
-        <meshLambertMaterial color={PALETTE.brand700} />
-      </mesh>
-      <mesh position={[-0.7, FY + 0.8, frontZ + 1.62]}>
-        <boxGeometry args={[0.5, 0.7, 0.12]} />
-        <meshLambertMaterial color={PALETTE.brand700} />
-      </mesh>
-      <mesh position={[-0.7, FY + 0.92, frontZ + 0.72]} rotation={[-0.5, 0, 0]}>
-        <torusGeometry args={[0.17, 0.02, 8, 20]} />
-        <meshLambertMaterial color="#10161b" />
-      </mesh>
+      {/* posto do motorista */}
+      <mesh geometry={roundedBox.dash} material={mats.plastic} position={[0, FY + 0.64, frontZ + 0.34]} />
+      <mesh geometry={misc.wheelSteer} material={mats.dark} position={[-0.7, FY + 0.93, frontZ + 0.8]} rotation={[-0.62, 0, 0]} />
+      <mesh geometry={seatGeo} material={mats.seat} position={[-0.7, FY, frontZ + 1.5]} />
     </group>
   );
 }

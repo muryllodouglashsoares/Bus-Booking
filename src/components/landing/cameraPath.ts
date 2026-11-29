@@ -143,9 +143,10 @@ interface Keys {
 }
 
 function buildKeys(d: BusDims, compact: boolean): Keys {
-  const s = compact ? 1.3 : 1;
   const heroLook: Vec3 = [0, 1.7, (d.frontZ + d.rearZ) / 2];
-  const heroPos: Vec3 = [heroLook[0] + 11.5 * s, heroLook[1] + 1.9 * s, heroLook[2] - 13 * s];
+  // Mobile (tela estreita): visão mais frontal e distante, para a frente do ônibus caber no quadro.
+  const heroOffset: Vec3 = compact ? [7.2, 2.6, -27] : [8.5, 2, -17.5];
+  const heroPos: Vec3 = add(heroLook, heroOffset);
 
   // fora da porta dianteira (lado +X), olhando para dentro (yaw = -90°)
   const outside: Vec3 = [3.4, 2.3, d.doorZ];
@@ -175,7 +176,7 @@ function buildKeys(d: BusDims, compact: boolean): Keys {
     rearPos,
     rearYawEnd: rearHeading.yaw,
     rearPitchEnd: rearHeading.pitch,
-    shiftHero: compact ? [0, -0.36] : [0.45, 0],
+    shiftHero: compact ? [0, -0.36] : [0.3, 0],
     shiftEnd: compact ? [0, -0.26] : [0.3, 0],
   };
 }
