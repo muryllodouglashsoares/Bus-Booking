@@ -185,6 +185,17 @@ describe('acesso e cancelamento', () => {
     await assertFails(setDoc(doc(admin(), 'adminUsers', 'admin-2'), { name: 'Novo', active: true }));
   });
 
+  it('administrador desativado (active=false) perde o acesso às operações administrativas', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(asFs(ctx), 'adminUsers', 'ex-admin'), { name: 'Ex-admin', active: false });
+      await setDoc(doc(asFs(ctx), 'reservations', 'r1'), { tripId: 'trip-1', seats: [1], passengerName: 'Maria Silva', phone: '+5583999998888', status: 'confirmed' });
+    });
+    const exAdmin = asFs(env.authenticatedContext('ex-admin'));
+    await assertFails(getDoc(doc(exAdmin, 'reservations', 'r1')));
+    await assertFails(setDoc(doc(exAdmin, 'drivers', 'd1'), { name: 'Motorista', active: true }));
+    await assertFails(setDoc(doc(exAdmin, 'adminUsers', 'ex-admin'), { name: 'Ex-admin', active: true }));
+  });
+
   it('cancelamento libera todos os assentos, mantém o histórico e registra auditoria', async () => {
     const { id } = await createReservation(anon(), input('trip-1', [1, 2, 3]));
     await createReservation(anon(), input('trip-1', [4]));

@@ -8,14 +8,13 @@ import { busFromData, driverFromData, reservationFromData, tripFromData } from '
 
 // ---------- Acesso administrativo ----------
 
-/** O painel só é liberado se existir um documento ativo em adminUsers/{uid} (criado pelo Console do Firebase). */
+/**
+ * O painel só é liberado se existir um documento ativo em adminUsers/{uid} (criado pelo Console do Firebase).
+ * Falhas de rede/serviço são propagadas: "não consegui verificar" é diferente de "não é administrador".
+ */
 export async function checkIsAdmin(db: Firestore, uid: string): Promise<boolean> {
-  try {
-    const snap = await getDoc(doc(db, 'adminUsers', uid));
-    return snap.exists() && snap.data().active === true;
-  } catch {
-    return false;
-  }
+  const snap = await getDoc(doc(db, 'adminUsers', uid));
+  return snap.exists() && snap.data().active === true;
 }
 
 function auditEntry(action: string, actorUid: string, targetType: string, targetId: string, meta: Record<string, unknown> = {}) {

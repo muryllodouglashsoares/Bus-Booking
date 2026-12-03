@@ -26,15 +26,29 @@ function FieldShell({ label, error, hint, children }: FieldShellProps) {
   );
 }
 
-type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & { label: string; error?: string | null; hint?: string };
+type InputProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & {
+  label: string;
+  error?: string | null;
+  hint?: string;
+  /** Elemento posicionado à direita dentro do campo (ex.: botão de mostrar senha). */
+  trailing?: ReactNode;
+};
 
-export function Field({ label, error, hint, className = '', ...props }: InputProps) {
+export function Field({ label, error, hint, trailing, className = '', ...props }: InputProps) {
   return (
     <FieldShell label={label} error={error} hint={hint}>
-      {({ id, describedBy, invalid }) => (
-        <input id={id} aria-describedby={describedBy} aria-invalid={invalid || undefined}
-          className={`${control} ${invalid ? 'border-danger' : ''} ${className}`} {...props} />
-      )}
+      {({ id, describedBy, invalid }) => {
+        const input = (
+          <input id={id} aria-describedby={describedBy} aria-invalid={invalid || undefined}
+            className={`${control} ${invalid ? 'border-danger' : ''} ${trailing ? 'pr-12' : ''} ${className}`} {...props} />
+        );
+        return trailing ? (
+          <div className="relative">
+            {input}
+            <div className="absolute inset-y-0 right-0 flex items-center">{trailing}</div>
+          </div>
+        ) : input;
+      }}
     </FieldShell>
   );
 }

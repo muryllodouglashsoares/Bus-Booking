@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { AdminLayout } from './AdminLayout';
 import { Login } from './Login';
@@ -12,8 +12,13 @@ import { DriversAdmin } from './DriversAdmin';
 /** Guarda de rota (conveniência de UX). A segurança real está nas regras do Firestore. */
 function RequireAdmin({ children }: { children: React.ReactNode }) {
   const { state } = useAuth();
-  if (state.status === 'loading') return <p className="p-8 text-muted">Verificando acesso…</p>;
-  if (state.status === 'signed-out' || state.status === 'not-admin') return <Navigate to="login" replace />;
+  const location = useLocation();
+  // Enquanto o Firebase recupera a sessão não se redireciona (evita expulsar o admin ao atualizar a página).
+  if (state.status === 'loading') return <p role="status" className="p-8 text-muted">Verificando acesso…</p>;
+  if (state.status !== 'admin') {
+    // O login explica o motivo (sem sessão, sem permissão ou falha ao verificar) e devolve à página pedida.
+    return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;
+  }
   return <>{children}</>;
 }
 

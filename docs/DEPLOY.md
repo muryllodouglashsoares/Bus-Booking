@@ -12,7 +12,7 @@
    npm run deploy:firebase
    ```
    Aguarde o índice composto de `trips` ficar **Ativado** (Console > Firestore > Índices) antes de usar a consulta pública.
-5. Crie o primeiro admin: `docs/ADMIN_BOOTSTRAP.md`.
+5. Crie o primeiro admin: `docs/ADMIN_BOOTSTRAP.md` (inclui ativar o provedor E-mail/senha).
 6. (Recomendado) Ative o **App Check** com reCAPTCHA e, depois, "Impor" para Firestore.
 
 ## 2. Cloudflare Pages
@@ -20,5 +20,6 @@
 - Conecte o repositório. Build command: `npm run build` · Output: `dist` · Node 20+.
 - Variáveis (Production e Preview): `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, e opcionalmente `VITE_COMPANY_NAME`, `VITE_COMPANY_PHONE`, `VITE_COMPANY_EMAIL`.
   **Não** defina `VITE_USE_EMULATORS`.
+- As variáveis `VITE_*` são embutidas **no build**: depois de criá-las ou alterá-las, faça um novo deploy. Sem elas o login mostra erro de configuração.
 - Rotas SPA: sem `404.html` na raiz, o Pages já serve `index.html` para qualquer rota (não crie regra `/* /index.html 200`).
 - O deploy do Cloudflare **não** publica regras do Firestore: rode `npm run deploy:firebase` sempre que `firestore.rules` mudar.

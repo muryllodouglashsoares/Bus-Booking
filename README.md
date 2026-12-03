@@ -14,7 +14,7 @@ npm install
 cp .env.example .env.local        # e defina VITE_USE_EMULATORS=true, VITE_FIREBASE_PROJECT_ID=demo-bus-booking
 npm run emulators                 # terminal 1 (Firestore + Auth)
 npm run seed:emulator             # terminal 2: dados de DESENVOLVIMENTO + admin admin@example.com / admin123
-npm run dev                       # terminal 3 -> http://localhost:5173  (painel em /admin)
+npm run dev                       # terminal 3 -> http://localhost:5173  (painel em /admin/login, ou pelo link "Acesso administrativo" no rodapé)
 ```
 
 Para o emulador, valores fictícios bastam em `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN` e `VITE_FIREBASE_APP_ID`.
