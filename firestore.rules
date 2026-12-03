@@ -67,7 +67,9 @@ service cloud.firestore {
     // ---------- Motoristas (dados internos) ----------
 
     match /drivers/{driverId} {
-      allow read, create, update: if isAdmin()
+      // Leitura separada: em leituras não existe request.resource, então a validação de dados só vale para escrita.
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin()
         && request.resource.data.keys().hasOnly(['name', 'active'])
         && isText(request.resource.data.name, 2, 100)
         && request.resource.data.active is bool;
