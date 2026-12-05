@@ -2,9 +2,15 @@ import type { ButtonHTMLAttributes } from 'react';
 import { Link, type LinkProps } from 'react-router-dom';
 
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
+type Size = 'md' | 'sm';
 
 const base =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-5 text-base font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 rounded-md font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+
+const sizes: Record<Size, string> = {
+  md: 'min-h-11 px-5 text-base',
+  sm: 'min-h-9 px-3.5 text-sm',
+};
 
 const variants: Record<Variant, string> = {
   primary: 'bg-accent-500 text-brand-900 hover:bg-accent-400',
@@ -13,12 +19,13 @@ const variants: Record<Variant, string> = {
   ghost: 'text-brand-700 hover:bg-brand-50',
 };
 
-export const buttonClass = (variant: Variant = 'primary') => `${base} ${variants[variant]}`;
+export const buttonClass = (variant: Variant = 'primary', size: Size = 'md') => `${base} ${sizes[size]} ${variants[variant]}`;
 
-export function Button({ variant = 'primary', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
-  return <button type="button" className={`${buttonClass(variant)} ${className}`} {...props} />;
+/** `data-variant` permite que a área administrativa (`.admin-shell`) refine o visual sem duplicar o componente. */
+export function Button({ variant = 'primary', size = 'md', className = '', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: Size }) {
+  return <button type="button" data-variant={variant} className={`${buttonClass(variant, size)} ${className}`} {...props} />;
 }
 
-export function LinkButton({ variant = 'primary', className = '', ...props }: LinkProps & { variant?: Variant }) {
-  return <Link className={`${buttonClass(variant)} ${className}`} {...props} />;
+export function LinkButton({ variant = 'primary', size = 'md', className = '', ...props }: LinkProps & { variant?: Variant; size?: Size }) {
+  return <Link data-variant={variant} className={`${buttonClass(variant, size)} ${className}`} {...props} />;
 }

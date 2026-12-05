@@ -8,13 +8,22 @@ import { TripEditor } from './TripEditor';
 import { TripReservations } from './TripReservations';
 import { BusesAdmin } from './BusesAdmin';
 import { DriversAdmin } from './DriversAdmin';
+import { LoaderIcon } from '../../components/ui/Icons';
 
 /** Guarda de rota (conveniência de UX). A segurança real está nas regras do Firestore. */
 function RequireAdmin({ children }: { children: React.ReactNode }) {
   const { state } = useAuth();
   const location = useLocation();
   // Enquanto o Firebase recupera a sessão não se redireciona (evita expulsar o admin ao atualizar a página).
-  if (state.status === 'loading') return <p role="status" className="p-8 text-muted">Verificando acesso…</p>;
+  if (state.status === 'loading') {
+    return (
+      <div className="admin-shell flex min-h-dvh items-center justify-center">
+        <p role="status" className="flex items-center gap-3 rounded-lg border border-line bg-surface px-5 py-4 text-muted shadow-card">
+          <LoaderIcon aria-hidden className="animate-spin text-ops-cyan" width={20} height={20} />Verificando acesso…
+        </p>
+      </div>
+    );
+  }
   if (state.status !== 'admin') {
     // O login explica o motivo (sem sessão, sem permissão ou falha ao verificar) e devolve à página pedida.
     return <Navigate to="/admin/login" replace state={{ from: location.pathname }} />;

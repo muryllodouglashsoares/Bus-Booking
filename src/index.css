@@ -38,6 +38,38 @@
   --radius-sm: 4px;
   --radius-md: 8px;
   --radius-lg: 12px;
+
+  /* Semânticas adicionais (estado "em andamento") */
+  --color-info: #1f5fbf;
+  --color-info-bg: #e6eefb;
+
+  /* Área administrativa ("Light Premium"): azul-marinho profundo, azul institucional e ciano de destaque */
+  --color-ops-900: #101d36;
+  --color-ops-800: #19365b;
+  --color-ops-700: #244d80;
+  --color-ops-cyan: #13a6b5;
+  --color-ops-cyan-dark: #0b7886;
+  --color-ops-cyan-soft: #e1f5f8;
+  --color-ops-bg: #f3f6fa;
+  --color-ops-line: #e1e7f0;
+  --color-ops-line-strong: #cbd5e3;
+  --color-ops-ink: #12203a;
+  --color-ops-muted: #5b6b84;
+
+  --shadow-card: 0 1px 2px rgb(16 29 54 / 0.05), 0 6px 18px -6px rgb(16 29 54 / 0.08);
+  --shadow-pop: 0 2px 4px rgb(16 29 54 / 0.06), 0 16px 32px -12px rgb(16 29 54 / 0.22);
+
+  --animate-page-in: page-in 280ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-rise: rise 460ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-grow: grow 640ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-shimmer: shimmer 1.4s linear infinite;
+  --animate-dialog-in: dialog-in 200ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+
+  @keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  @keyframes grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+  @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+  @keyframes dialog-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
 }
 
 html { color-scheme: light; }
@@ -59,3 +91,59 @@ body {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }
+
+/*
+ * Tema da área administrativa.
+ * Tudo fica restrito a `.admin-shell`: os componentes compartilhados (Button, Field, Badge, Alert, SeatMap...)
+ * herdam estas variáveis e ganham o visual do painel, sem alterar o site público.
+ */
+.admin-shell {
+  --color-canvas: var(--color-ops-bg);
+  --color-line: var(--color-ops-line);
+  --color-ink: var(--color-ops-ink);
+  --color-muted: var(--color-ops-muted);
+
+  --color-brand-50: #eef3fa;
+  --color-brand-100: #dce6f4;
+  --color-brand-300: #9db3d3;
+  --color-brand-500: #2f5f9e;
+  --color-brand-700: #19365b;
+  --color-brand-800: #14294a;
+  --color-brand-900: #101d36;
+
+  --color-seat-free-border: #19365b;
+  --color-seat-occupied-bg: #e3e9f1;
+  --color-seat-occupied-fg: #66768d;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+
+  background: var(--color-ops-bg);
+  color: var(--color-ink);
+}
+
+.admin-shell :focus-visible { outline-color: var(--color-ops-cyan); }
+
+/* Botões: o primário vira ciano com gradiente discreto; o toque ganha feedback físico. */
+.admin-shell [data-variant='primary'] {
+  background-image: linear-gradient(180deg, #2ac0ce 0%, #13a6b5 100%);
+  color: #08172e;
+  box-shadow: 0 1px 2px rgb(16 29 54 / 0.2), inset 0 1px 0 rgb(255 255 255 / 0.28);
+}
+.admin-shell [data-variant='primary']:hover:not(:disabled) { filter: brightness(1.06); box-shadow: 0 4px 12px -2px rgb(19 166 181 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.28); }
+.admin-shell [data-variant='secondary'] { border-color: var(--color-ops-line-strong); color: var(--color-ops-800); box-shadow: 0 1px 1px rgb(16 29 54 / 0.04); }
+.admin-shell [data-variant='secondary']:hover:not(:disabled) { background: var(--color-brand-50); border-color: var(--color-brand-300); }
+.admin-shell [data-variant='danger']:hover:not(:disabled) { opacity: 1; filter: brightness(1.08); }
+.admin-shell button:not(:disabled):active,
+.admin-shell a[data-variant]:active { transform: translateY(1px); }
+.admin-shell button, .admin-shell a[data-variant] { transition-property: background-color, border-color, color, box-shadow, filter, transform, opacity; transition-duration: 150ms; }
+
+/* Campos: foco em ciano com halo suave. */
+.admin-shell input:not([type='checkbox']):not([type='radio']),
+.admin-shell select { transition: border-color 150ms, box-shadow 150ms; border-color: var(--color-ops-line-strong); }
+.admin-shell input:not([type='checkbox']):not([type='radio']):focus-visible,
+.admin-shell select:focus-visible { outline: none; border-color: var(--color-ops-cyan); box-shadow: 0 0 0 4px rgb(19 166 181 / 0.18); }
+.admin-shell input:disabled, .admin-shell select:disabled { background: var(--color-brand-50); }
+.admin-shell input[aria-invalid='true']:not([type='checkbox']):not([type='radio']), .admin-shell select[aria-invalid='true'] { border-color: var(--color-danger); }
+.admin-shell input[aria-invalid='true']:focus-visible:not([type='checkbox']), .admin-shell select[aria-invalid='true']:focus-visible { box-shadow: 0 0 0 4px rgb(179 38 30 / 0.15); border-color: var(--color-danger); }

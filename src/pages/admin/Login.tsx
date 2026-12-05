@@ -55,11 +55,11 @@ export function Login() {
   const signedInWithoutAccess = state.status === 'not-admin' || state.status === 'error';
 
   return (
-    <div className="grid min-h-dvh md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <div className="admin-shell grid min-h-dvh md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <meta name="robots" content="noindex" />
       <title>Acesso administrativo</title>
 
-      <aside className="relative overflow-hidden bg-brand-900 px-6 py-5 text-white md:flex md:flex-col md:justify-between md:px-12 md:py-10">
+      <aside className="relative overflow-hidden bg-brand-900 bg-[radial-gradient(90%_60%_at_0%_0%,rgb(19_166_181/0.28),transparent_60%),linear-gradient(160deg,#101d36_0%,#19365b_130%)] px-6 py-5 text-white md:flex md:flex-col md:justify-between md:px-12 md:py-10">
         <div className="flex items-center justify-between">
           <Link to="/" aria-label="Voltar ao site" className="rounded-sm"><Logo /></Link>
           <Link to="/" className="rounded-md px-3 py-2 text-sm font-semibold text-brand-100 hover:bg-white/10 md:hidden">Voltar ao site</Link>
@@ -70,7 +70,8 @@ export function Login() {
           className="pointer-events-none absolute inset-0 hidden h-full w-full md:block">
           <path d="M-20 470 C 120 470, 120 330, 220 320 S 330 230, 270 150 S 300 60, 340 70"
             fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="4" strokeLinecap="round" strokeDasharray="2 14" />
-          <circle cx="340" cy="70" r="9" fill="#f2a900" />
+          <circle cx="340" cy="70" r="9" fill="#13a6b5" />
+          <circle cx="340" cy="70" r="20" fill="none" stroke="#13a6b5" strokeOpacity=".35" />
         </svg>
 
         <div className="relative hidden md:block">
@@ -80,9 +81,9 @@ export function Login() {
       </aside>
 
       <main className="flex items-center bg-canvas px-4 py-10 sm:px-10">
-        <div className="mx-auto w-full max-w-sm">
-          <div className="flex items-center gap-2 text-brand-700"><LockIcon /><span className="text-sm font-semibold">Área restrita</span></div>
-          <h1 className="mt-2 text-3xl font-bold text-brand-800">Acesso administrativo</h1>
+        <div className="animate-page-in mx-auto w-full max-w-md rounded-lg border border-line bg-surface p-6 shadow-card sm:p-8">
+          <div className="inline-flex items-center gap-2 rounded-full bg-ops-cyan-soft px-3 py-1 text-ops-cyan-dark"><LockIcon width={16} height={16} /><span className="text-sm font-semibold">Área restrita</span></div>
+          <h1 className="mt-3 text-2xl font-bold tracking-tight text-ops-ink sm:text-3xl">Acesso administrativo</h1>
           <p className="mt-1 text-muted">Entre com a conta de administrador. Não há cadastro público.</p>
 
           {signedInWithoutAccess ? (
@@ -117,7 +118,7 @@ export function Login() {
             </form>
           )}
 
-          <p className="mt-8 text-sm"><Link to="/" className="font-semibold text-brand-700 underline underline-offset-2">Voltar ao site</Link></p>
+          <p className="mt-8 text-sm"><Link to="/" className="font-semibold text-brand-700 underline underline-offset-2 hover:text-ops-cyan-dark">Voltar ao site</Link></p>
         </div>
       </main>
     </div>

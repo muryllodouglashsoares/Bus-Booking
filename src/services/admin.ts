@@ -139,6 +139,15 @@ export async function countConfirmedReservations(db: Firestore, tripId: string):
 
 // ---------- Reservas ----------
 
+/**
+ * Reservas mais recentes de todas as viagens (somente leitura, somente administradores), usadas pelo gráfico do painel.
+ * Ordena por um único campo (createdAt), então não exige índice composto.
+ */
+export async function listRecentReservations(db: Firestore, max = 500): Promise<Reservation[]> {
+  const snap = await getDocs(query(collection(db, 'reservations'), orderBy('createdAt', 'desc'), limit(max)));
+  return snap.docs.map((d) => reservationFromData(d.id, d.data()));
+}
+
 /** Todas as reservas da viagem (confirmadas e canceladas), em tempo real. Somente administradores. */
 export function subscribeTripReservations(
   db: Firestore,

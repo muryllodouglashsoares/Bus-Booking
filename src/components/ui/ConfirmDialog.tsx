@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button } from './Button';
+import { AlertTriangleIcon } from './Icons';
 
 interface Props {
   open: boolean;
@@ -24,10 +25,15 @@ export function ConfirmDialog({ open, title, children, confirmLabel, busy, onCon
 
   return (
     <dialog ref={ref} onCancel={(e) => { e.preventDefault(); onCancel(); }}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-line bg-surface p-6 text-ink backdrop:bg-brand-900/50">
-      <h2 className="text-xl font-bold">{title}</h2>
-      <div className="mt-2 text-muted">{children}</div>
-      <div className="mt-6 flex justify-end gap-3">
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-lg border border-line bg-surface p-6 text-ink shadow-pop open:animate-dialog-in backdrop:bg-brand-900/50 backdrop:backdrop-blur-[2px]">
+      <div className="flex gap-4">
+        <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-danger-bg text-danger"><AlertTriangleIcon width={20} height={20} /></span>
+        <div className="min-w-0">
+          <h2 className="text-lg font-bold">{title}</h2>
+          <div className="mt-1.5 text-sm text-muted">{children}</div>
+        </div>
+      </div>
+      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
         <Button variant="secondary" onClick={onCancel} disabled={busy}>Voltar</Button>
         <Button variant="danger" onClick={onConfirm} disabled={busy}>{busy ? 'Aguarde…' : confirmLabel}</Button>
       </div>
