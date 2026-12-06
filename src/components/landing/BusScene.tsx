@@ -18,6 +18,9 @@ const TRAVEL = 70;
 /** O ônibus fica parado até o embarque terminar; depois acelera, cruza e desacelera ao fim. */
 const travelAt = (p: number): number => TRAVEL * cruise(clamp01((p - 0.3) / 0.67), 0.25);
 
+/** Trecho do progresso (cabine acesa até o giro final) em que o movimento ocioso dos passageiros pede frames. */
+const IDLE_RANGE = [0.3, 0.97] as const;
+
 export interface BusSceneProps {
   layout: BusLayout;
   progressRef: RefObject<number>;
@@ -59,6 +62,18 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }:
 
   // frameloop="demand": cada mudança de scroll pede um novo frame.
   useEffect(() => subscribe(() => invalidate()), [subscribe, invalidate]);
+
+  // Movimento ocioso dos passageiros: com frameloop="demand" ninguém pede frames quando o scroll para, então um pulso
+  // de ~30 fps (24 no mobile) mantém a cabine viva, mas só enquanto ela está à vista e a aba visível. Nada roda
+  // fora do trecho do interior (hero, fim da jornada, canvas descartado) nem com movimento reduzido.
+  useEffect(() => {
+    if (reducedMotion || GLB_URL) return;
+    const id = window.setInterval(() => {
+      const p = smoothed.current;
+      if (p > IDLE_RANGE[0] && p < IDLE_RANGE[1] && !document.hidden) invalidate();
+    }, compact ? 1000 / 24 : 1000 / 30);
+    return () => window.clearInterval(id);
+  }, [reducedMotion, compact, invalidate]);
 
   // reflexos procedurais para pintura, cromados e vidros
   useEffect(() => {
@@ -118,7 +133,7 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }:
             <GlbBus url={GLB_URL} />
           </Suspense>
         ) : (
-          <BusModel layout={layout} dims={dims} poseRef={poseRef} />
+          <BusModel layout={layout} dims={dims} poseRef={poseRef} reducedMotion={reducedMotion} />
         )}
       </group>
     </>

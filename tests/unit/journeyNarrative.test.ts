@@ -33,6 +33,10 @@ describe('progressAtRow', () => {
 });
 
 describe('narrativa da jornada', () => {
+  it('alterna os lados da tela, começando pela direita e terminando na esquerda (onde fica a chamada final)', () => {
+    expect(messages.map((m) => m.side)).toEqual(['right', 'left', 'right', 'left', 'right', 'left']);
+  });
+
   it('usa as seis frases do briefing, na ordem', () => {
     expect(messages.map((m) => m.text)).toEqual(NARRATIVE_TEXTS.map((m) => m.text));
     expect(messages[0].text).toBe('Sua próxima viagem começa aqui.');

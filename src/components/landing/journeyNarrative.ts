@@ -10,9 +10,13 @@ import { progressAtRow, smootherstep } from './cameraPath';
  * duas mensagens vizinhas se sobrepõem de propósito: a anterior começa a sair antes de a próxima terminar de entrar.
  */
 
+export type NarrativeSide = 'left' | 'right';
+
 export interface NarrativeMessage {
   id: string;
   text: string;
+  /** Lado da tela em que a mensagem aparece. Alterna a cada frase, começando pela direita (o hero ocupa a esquerda). */
+  side: NarrativeSide;
   /** [início, fim] do aumento de opacidade. */
   fadeIn: readonly [number, number];
   /** [início, fim] da redução de opacidade; `null` na última mensagem (fica até o fim do percurso). */
@@ -54,7 +58,7 @@ export function buildNarrative(dims: BusDims, { overlap = 0.032 }: NarrativeOpti
   return NARRATIVE_TEXTS.map((m, i): NarrativeMessage => {
     const fadeIn: readonly [number, number] = i === 0 ? FIRST_IN : [bounds[i - 1] - 0.3 * overlap, bounds[i - 1] + 0.7 * overlap];
     const fadeOut: readonly [number, number] | null = i < bounds.length ? [bounds[i] - 0.5 * overlap, bounds[i] + 0.5 * overlap] : null;
-    return { ...m, fadeIn, fadeOut };
+    return { ...m, side: i % 2 === 0 ? 'right' : 'left', fadeIn, fadeOut };
   });
 }
 

@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { hasAisle } from '../../domain/layout';
 import type { BusLayout } from '../../domain/types';
 import { BUS, type BusDims } from './busDims';
 import { RoundedBoxGeometry, createSeatGeometry, createWheelGeometries } from './busGeometry';
@@ -9,6 +8,8 @@ import { createBusMaterials } from './busMaterials';
 import { SHELL, axleZs, buildBodyParts, type PartName } from './busSurface';
 import type { CameraPose } from './cameraPath';
 import { PALETTE } from './palette';
+import { AISLE_W, DRIVER, seatX } from './seatPlacement';
+import { Passengers } from './Passengers';
 
 /**
  * Ônibus rodoviário procedural, 1 unidade = 1 m. Frente em -Z, traseira em +Z, porta dianteira no lado +X.
@@ -18,15 +19,7 @@ import { PALETTE } from './palette';
  * Para usar um modelo real, defina `VITE_BUS_GLB_URL` (ver `BusScene.tsx` e `GlbBus.tsx`).
  */
 
-const SEAT_W = 0.45;
-const AISLE_W = 0.5;
 const PART_ORDER: PartName[] = ['skin', 'liner', 'reveal', 'rubber', 'black', 'white', 'chrome', 'drl', 'amber', 'tail', 'sign', 'lens', 'glass'];
-
-function seatX(layout: BusLayout, col: number): number {
-  const left = layout.aisleAfterColumn;
-  const half = hasAisle(layout) ? AISLE_W / 2 : 0;
-  return col <= left ? -(half + (left - col) * SEAT_W + SEAT_W / 2) : half + (col - left - 1) * SEAT_W + SEAT_W / 2;
-}
 
 function Instances({ geometry, material, matrices }: { geometry: THREE.BufferGeometry; material: THREE.Material; matrices: THREE.Matrix4[] }) {
   const ref = useRef<THREE.InstancedMesh>(null);
@@ -43,9 +36,10 @@ interface BusModelProps {
   layout: BusLayout;
   dims: BusDims;
   poseRef: RefObject<CameraPose>;
+  reducedMotion: boolean;
 }
 
-export function BusModel({ layout, dims, poseRef }: BusModelProps) {
+export function BusModel({ layout, dims, poseRef, reducedMotion }: BusModelProps) {
   const { width: W, height: H, length: L, floorY: FY, frontZ, rearZ } = dims;
   const hw = W / 2;
   const axles = useMemo(() => axleZs(dims), [dims]);
@@ -240,8 +234,11 @@ export function BusModel({ layout, dims, poseRef }: BusModelProps) {
 
       {/* posto do motorista */}
       <mesh geometry={roundedBox.dash} material={mats.plastic} position={[0, FY + 0.64, frontZ + 0.34]} />
-      <mesh geometry={misc.wheelSteer} material={mats.dark} position={[-0.7, FY + 0.93, frontZ + 0.8]} rotation={[-0.62, 0, 0]} />
-      <mesh geometry={seatGeo} material={mats.seat} position={[-0.7, FY, frontZ + 1.5]} />
+      <mesh geometry={misc.wheelSteer} material={mats.dark} position={[DRIVER.x, FY + DRIVER.wheelY, frontZ + DRIVER.wheelFromFront]} rotation={[DRIVER.wheelTilt, 0, 0]} />
+      <mesh geometry={seatGeo} material={mats.seat} position={[DRIVER.x, FY, frontZ + DRIVER.seatFromFront]} />
+
+      {/* 14 passageiros + motorista, sentados nos bancos acima */}
+      <Passengers layout={layout} dims={dims} poseRef={poseRef} reducedMotion={reducedMotion} />
     </group>
   );
 }
