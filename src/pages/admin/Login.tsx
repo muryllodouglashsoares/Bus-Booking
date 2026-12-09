@@ -6,6 +6,8 @@ import { Alert } from '../../components/ui/Alert';
 import { Button } from '../../components/ui/Button';
 import { Field } from '../../components/ui/Field';
 import { EyeIcon, EyeOffIcon, LockIcon } from '../../components/ui/Icons';
+import { LoginStage } from '../../components/login/LoginStage';
+import { useMediaQuery } from '../../components/landing/useMediaQuery';
 import { Logo } from '../../components/ui/Logo';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -18,6 +20,7 @@ function safeDestination(from: unknown): string {
 export function Login() {
   const { state, signIn, signOutUser, recheck } = useAuth();
   const location = useLocation();
+  const compact = useMediaQuery('(max-width: 767px)');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -59,20 +62,15 @@ export function Login() {
       <meta name="robots" content="noindex" />
       <title>Acesso administrativo</title>
 
-      <aside className="relative overflow-hidden bg-brand-900 bg-[radial-gradient(90%_60%_at_0%_0%,rgb(19_166_181/0.28),transparent_60%),linear-gradient(160deg,#101d36_0%,#19365b_130%)] px-6 py-5 text-white md:flex md:flex-col md:justify-between md:px-12 md:py-10">
-        <div className="flex items-center justify-between">
+      <aside className="relative isolate flex min-h-52 flex-col justify-between overflow-hidden bg-[#050d1b] px-6 py-5 text-white md:min-h-0 md:px-12 md:py-10">
+        <LoginStage compact={compact} />
+        {/* Leitura do texto sobre a cena: só na base, onde ficam o título e a descrição. */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-2/5 bg-[linear-gradient(to_top,rgb(5_13_27/0.92),rgb(5_13_27/0.55)_55%,transparent)] md:block" />
+
+        <div className="relative flex items-center justify-between">
           <Link to="/" aria-label="Voltar ao site" className="rounded-sm"><Logo /></Link>
           <Link to="/" className="rounded-md px-3 py-2 text-sm font-semibold text-brand-100 hover:bg-white/10 md:hidden">Voltar ao site</Link>
         </div>
-
-        {/* A rota que termina no destino âmbar, a mesma ideia da marca. */}
-        <svg aria-hidden="true" viewBox="0 0 400 520" preserveAspectRatio="xMidYMid slice"
-          className="pointer-events-none absolute inset-0 hidden h-full w-full md:block">
-          <path d="M-20 470 C 120 470, 120 330, 220 320 S 330 230, 270 150 S 300 60, 340 70"
-            fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="4" strokeLinecap="round" strokeDasharray="2 14" />
-          <circle cx="340" cy="70" r="9" fill="#13a6b5" />
-          <circle cx="340" cy="70" r="20" fill="none" stroke="#13a6b5" strokeOpacity=".35" />
-        </svg>
 
         <div className="relative hidden md:block">
           <h2 className="max-w-[16ch] text-4xl font-extrabold leading-tight tracking-tight">Painel de operação</h2>

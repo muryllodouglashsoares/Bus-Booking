@@ -11,11 +11,6 @@ converte o scroll em progresso 0…1; `cameraPath.getCameraPose` (função pura)
 | 0,42 – 0,92 | Corredor, fileira a fileira, e saída pelo vidro traseiro |
 | 0,92 – 1 | Giro até a traseira com as lanternas acesas |
 
-## Carregamento
-O primeiro frame não pode travar a página. `BusScene` monta a cena em etapas e `prepareScene.ts` compila shaders e envia
-texturas em fatias, com o canvas em `frameloop="never"`. Enquanto isso, `SceneLoading` ocupa o lugar do ônibus; o texto,
-o scroll e os links continuam funcionando, e o canvas entra com um fade quando fica pronto.
-
 ## Mensagens (`journeyNarrative.ts`)
 Seis frases, cada uma com janela de entrada e de saída em **progresso do scroll** (nunca em tempo). A opacidade é
 `smootherstep(entrada) × (1 − smootherstep(saída))`, então é reversível e igual ao recarregar no meio do percurso.
