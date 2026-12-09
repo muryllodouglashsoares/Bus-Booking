@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, type RefObject } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { BusLayout } from '../../domain/types';
@@ -7,6 +7,8 @@ import { createBusDims, type BusDims } from './busDims';
 import { createCityEnvironment } from './busEnv';
 import { DEFAULT_FOV, clamp01, cruise, getCameraPose, type CameraPose } from './cameraPath';
 import City, { type CityApi } from './City';
+import { nextPaint, prepareScene } from './prepareScene';
+import { SceneLoading } from './SceneLoading';
 import { createSky } from './Sky';
 import type { Subscribe } from './useScrollProgress';
 
@@ -37,14 +39,27 @@ interface StageProps {
   subscribe: Subscribe;
   compact: boolean;
   reducedMotion: boolean;
+  onReady: () => void;
+}
+
+/** Avisa quando o conteúdo irmão (inclusive o que suspende, como o GLB) já está na cena. */
+function Mounted({ onMount }: { onMount: () => void }) {
+  useEffect(onMount, [onMount]);
+  return null;
 }
 
 /** Câmera dirigida pelo progresso do scroll (com amortecimento), luzes, céu, névoa e cidade. */
-function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }: StageProps) {
+function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion, onReady }: StageProps) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const invalidate = useThree((s) => s.invalidate);
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
+  const frameloop = useThree((s) => s.frameloop);
+
+  // Montagem em etapas (céu e luzes → cidade → ônibus), com um frame de folga entre elas.
+  const [step, setStep] = useState(0);
+  const [busMounted, setBusMounted] = useState(false);
+  const onBusMount = useMemo(() => () => setBusMounted(true), []);
 
   const bus = useRef<THREE.Group>(null);
   const ambient = useRef<THREE.AmbientLight>(null);
@@ -86,6 +101,36 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }:
     };
   }, [gl, scene, invalidate]);
 
+  useEffect(() => {
+    if (step >= 2) return;
+    let cancelled = false;
+    void nextPaint().then(() => {
+      if (!cancelled) setStep(step + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [step]);
+
+  useEffect(() => {
+    if (!busMounted) return;
+    let cancelled = false;
+    void nextPaint()
+      .then(() => prepareScene(gl, scene, camera, () => cancelled))
+      .catch((error: unknown) => console.warn('Preparo da cena falhou; renderizando direto.', error))
+      .then(() => {
+        if (!cancelled) onReady();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [busMounted, gl, scene, camera, onReady]);
+
+  // o primeiro frame só pode ser pedido depois que o loop sai de "never"
+  useEffect(() => {
+    if (frameloop === 'demand') invalidate();
+  }, [frameloop, invalidate]);
+
   useFrame((state, delta) => {
     const target = reducedMotion ? 0 : progressRef.current;
     smoothed.current += (target - smoothed.current) * (1 - Math.exp(-Math.min(delta, 0.05) * 9));
@@ -126,16 +171,15 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }:
       <directionalLight ref={moon} position={[10, 12, -10]} intensity={2.2} color="#c9d4ff" />
       <directionalLight ref={warm} position={[-8, 3, 14]} intensity={0.9} color="#ff9d5c" />
       {!compact && <pointLight ref={cabinLight} color="#ffd9a0" distance={10} decay={1.5} intensity={0} />}
-      <City compact={compact} apiRef={cityApi} />
-      <group ref={bus}>
-        {GLB_URL ? (
+      {step >= 1 && <City compact={compact} apiRef={cityApi} />}
+      {step >= 2 && (
+        <group ref={bus}>
           <Suspense fallback={null}>
-            <GlbBus url={GLB_URL} />
+            {GLB_URL ? <GlbBus url={GLB_URL} /> : <BusModel layout={layout} dims={dims} poseRef={poseRef} reducedMotion={reducedMotion} />}
+            <Mounted onMount={onBusMount} />
           </Suspense>
-        ) : (
-          <BusModel layout={layout} dims={dims} poseRef={poseRef} reducedMotion={reducedMotion} />
-        )}
-      </group>
+        </group>
+      )}
     </>
   );
 }
@@ -143,22 +187,29 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion }:
 export default function BusScene({ layout, progressRef, subscribe, compact, reducedMotion, onContextLost }: BusSceneProps) {
   const dims = useMemo(() => createBusDims(layout.rows), [layout.rows]);
   const start = useMemo(() => getCameraPose(0, dims, { compact }), [dims, compact]);
+  const [ready, setReady] = useState(false);
+  const onReady = useMemo(() => () => setReady(true), []);
 
   return (
-    <Canvas
-      flat
-      frameloop="demand"
-      dpr={compact ? [1, 1.5] : [1, 2]}
-      gl={{ antialias: !compact, alpha: false, powerPreference: 'high-performance' }}
-      camera={{ fov: DEFAULT_FOV, near: 0.08, far: 220, position: [...start.position] }}
-      onCreated={({ gl }) => {
-        gl.domElement.addEventListener('webglcontextlost', (e) => {
-          e.preventDefault();
-          onContextLost();
-        });
-      }}
-    >
-      <Stage layout={layout} dims={dims} progressRef={progressRef} subscribe={subscribe} compact={compact} reducedMotion={reducedMotion} />
-    </Canvas>
+    <>
+      {!ready && <SceneLoading loading />}
+      <div className={`h-full w-full transition-opacity duration-700 motion-reduce:transition-none ${ready ? 'opacity-100' : 'opacity-0'}`}>
+        <Canvas
+          flat
+          frameloop={ready ? 'demand' : 'never'}
+          dpr={compact ? [1, 1.5] : [1, 2]}
+          gl={{ antialias: !compact, alpha: false, powerPreference: 'high-performance' }}
+          camera={{ fov: DEFAULT_FOV, near: 0.08, far: 220, position: [...start.position] }}
+          onCreated={({ gl }) => {
+            gl.domElement.addEventListener('webglcontextlost', (e) => {
+              e.preventDefault();
+              onContextLost();
+            });
+          }}
+        >
+          <Stage layout={layout} dims={dims} progressRef={progressRef} subscribe={subscribe} compact={compact} reducedMotion={reducedMotion} onReady={onReady} />
+        </Canvas>
+      </div>
+    </>
   );
 }

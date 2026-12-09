@@ -32,7 +32,7 @@ export function Landing() {
     <>
       {webgl ? (
         <JourneyBoundary fallback={<HeroStatic />}>
-          <Suspense fallback={<HeroStatic />}>
+          <Suspense fallback={<HeroStatic loading />}>
             <BusJourney reducedMotion={reducedMotion} />
           </Suspense>
         </JourneyBoundary>
