@@ -12,7 +12,7 @@ import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
 import { Button, LinkButton } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { BanIcon, CalendarIcon, PencilIcon, PercentIcon, TicketIcon, UsersIcon } from '../../components/ui/Icons';
+import { BanIcon, PencilIcon, TicketIcon } from '../../components/ui/Icons';
 import { DataTable, TBody, Td, Th, THead, Tr } from '../../components/admin/DataTable';
 import { EmptyState } from '../../components/admin/EmptyState';
 import { PageHeader } from '../../components/admin/PageHeader';
@@ -21,7 +21,7 @@ import { PlateChip } from '../../components/admin/PlateChip';
 import { RowActionButton } from '../../components/admin/RowAction';
 import { SearchInput } from '../../components/admin/SearchInput';
 import { LoadingRegion, Skeleton, StatCardsSkeleton } from '../../components/admin/Skeleton';
-import { StatCard } from '../../components/admin/StatCard';
+import { StatCard, StatStrip } from '../../components/admin/StatCard';
 import { situationLabel, situationTone, tripSituation } from './tripStatus';
 
 /**
@@ -121,12 +121,12 @@ export function TripReservations() {
         {(seatsError || loadError) && <Alert tone="error">{seatsError ?? loadError}</Alert>}
       </div>
 
-      <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-        <StatCard compact index={0} tone="cyan" label="Reservas ativas" value={confirmed.length} icon={<TicketIcon width={18} height={18} />} />
-        <StatCard compact index={1} tone="navy" label="Assentos ocupados" value={ready ? taken : '—'} hint={`de ${total} assentos`} icon={<UsersIcon width={18} height={18} />} />
-        <StatCard compact index={2} tone="green" label="Assentos vagos" value={ready ? Math.max(total - taken, 0) : '—'} icon={<CalendarIcon width={18} height={18} />} />
-        <StatCard compact index={3} tone="blue" label="Ocupação" value={ready ? `${pct}%` : '—'} icon={<PercentIcon width={18} height={18} />} />
-      </div>
+      <StatStrip className="grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Reservas ativas" value={confirmed.length} />
+        <StatCard label="Assentos ocupados" value={ready ? taken : '—'} hint={`de ${total} assentos`} />
+        <StatCard label="Assentos vagos" value={ready ? Math.max(total - taken, 0) : '—'} />
+        <StatCard label="Ocupação" value={ready ? `${pct}%` : '—'} />
+      </StatStrip>
 
       <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
         <Panel title="Mapa de assentos" description="Selecione um assento ocupado para ver os dados da reserva.">

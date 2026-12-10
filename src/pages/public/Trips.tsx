@@ -6,12 +6,15 @@ import { searchTrips } from '../../services/trips';
 import { SearchForm } from '../../components/trips/SearchForm';
 import { TripRow } from '../../components/trips/TripRow';
 import { Alert } from '../../components/ui/Alert';
+import { LinkButton } from '../../components/ui/Button';
+import { Skeleton } from '../../components/admin/Skeleton';
 
 export function Trips() {
   const [params] = useSearchParams();
   const origin = params.get('origem') ?? '';
   const destination = params.get('destino') ?? '';
   const date = params.get('data') ?? '';
+  const hasFilters = Boolean(origin || destination || date);
 
   const [state, setState] = useState<{ loading: boolean; error: string | null; listings: TripListing[] }>({
     loading: true, error: null, listings: [],
@@ -34,12 +37,28 @@ export function Trips() {
       </div>
 
       <section className="mt-8" aria-live="polite" aria-busy={state.loading}>
-        {state.loading && <p className="text-muted">Buscando viagens…</p>}
+        {state.loading && (
+          <div className="rounded-lg border border-line bg-surface px-5">
+            <span className="sr-only">Buscando viagens…</span>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="grid gap-4 border-b border-line py-5 last:border-b-0 sm:grid-cols-[9rem_1fr_auto] sm:items-center">
+                <div className="space-y-2"><Skeleton className="h-8 w-24" /><Skeleton className="h-4 w-28" /></div>
+                <div className="space-y-2"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-4 w-1/2" /></div>
+                <Skeleton className="h-11 w-40" />
+              </div>
+            ))}
+          </div>
+        )}
         {state.error && <Alert tone="error">{state.error}</Alert>}
         {!state.loading && !state.error && state.listings.length === 0 && (
-          <div className="rounded-lg border border-dashed border-line bg-surface p-8 text-center">
-            <p className="text-lg font-semibold text-ink">Nenhuma viagem encontrada</p>
-            <p className="mt-1 text-muted">Tente outra data ou remova algum filtro. Só aparecem viagens abertas a novas reservas.</p>
+          <div className="rounded-lg border border-line bg-surface p-6">
+            <p className="text-lg font-semibold text-ink">{hasFilters ? 'Nenhuma viagem com esses filtros' : 'Nenhuma viagem aberta no momento'}</p>
+            <p className="mt-1 max-w-[56ch] text-muted">
+              {hasFilters
+                ? 'Só aparecem viagens abertas a novas reservas. Tente outra data ou veja todas as viagens programadas.'
+                : 'Ainda não há viagens abertas a novas reservas. Volte em breve: as novas viagens aparecem aqui assim que forem programadas.'}
+            </p>
+            {hasFilters && <LinkButton to="/viagens" variant="secondary" size="sm" className="mt-4">Limpar filtros</LinkButton>}
           </div>
         )}
         {state.listings.length > 0 && (

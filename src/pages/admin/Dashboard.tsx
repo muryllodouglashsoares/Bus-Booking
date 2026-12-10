@@ -8,10 +8,10 @@ import { countOccupiedSeats } from '../../services/seats';
 import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
 import { LinkButton } from '../../components/ui/Button';
-import { ActivityIcon, BusIcon, MapIcon, PercentIcon, PlusIcon, RouteIcon, TicketIcon } from '../../components/ui/Icons';
+import { BusIcon, MapIcon, PlusIcon, RouteIcon, TicketIcon } from '../../components/ui/Icons';
 import { PageHeader } from '../../components/admin/PageHeader';
 import { Panel } from '../../components/admin/Panel';
-import { StatCard } from '../../components/admin/StatCard';
+import { StatCard, StatStrip } from '../../components/admin/StatCard';
 import { DailyBars, RingGauge, SegmentedBar } from '../../components/admin/charts';
 import { DataTable, TBody, Td, Th, THead, Tr } from '../../components/admin/DataTable';
 import { EmptyState } from '../../components/admin/EmptyState';
@@ -126,25 +126,25 @@ function Overview({ data }: { data: Loaded }) {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard index={0} tone="navy" label="Total de viagens" icon={<RouteIcon width={18} height={18} />}
+      <StatStrip className="sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Total de viagens"
           value={truncated ? `${TRIP_LIMIT}+` : rows.length}
           hint={truncated ? `Considerando as ${TRIP_LIMIT} mais recentes` : `${stats.bySituation.open} abertas para reservas`} />
-        <StatCard index={1} tone="blue" label="Em andamento" icon={<ActivityIcon width={18} height={18} />}
+        <StatCard label="Em andamento"
           value={stats.bySituation['in-progress']}
           hint={stats.bySituation['in-progress'] > 0 ? 'Já partiram e ainda não chegaram' : 'Nenhuma viagem em curso agora'} />
-        <StatCard index={2} tone="cyan" label="Reservas confirmadas" icon={<TicketIcon width={18} height={18} />}
+        <StatCard label="Reservas confirmadas"
           value={stats.reservations}
           trendPct={stats.week?.deltaPct ?? null}
           hint={stats.week ? `${stats.week.current} novas nos últimos 7 dias` : 'Histórico de reservas indisponível'} />
-        <StatCard index={3} tone="green" label="Ocupação dos assentos" icon={<PercentIcon width={18} height={18} />}
+        <StatCard label="Ocupação dos assentos"
           value={stats.seats.percent == null ? '—' : `${stats.seats.percent}%`}
           hint={stats.seats.percent == null ? 'Sem viagens futuras com ônibus definido' : `${stats.seats.occupied} de ${stats.seats.capacity} assentos em ${stats.seats.trips} ${stats.seats.trips === 1 ? 'viagem futura' : 'viagens futuras'}`} />
-      </div>
+      </StatStrip>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
         <Panel title="Reservas por dia" description={`Reservas confirmadas nos últimos ${CHART_DAYS} dias`}
-          action={stats.daily && <Badge tone="neutral">{`${dailyTotal} no período`}</Badge>}>
+          action={stats.daily && <p className="text-sm font-semibold tabular-nums text-ops-ink">{dailyTotal} <span className="font-normal text-muted">no período</span></p>}>
           {stats.daily == null ? (
             <EmptyState compact title="Não foi possível carregar o histórico de reservas." description="Os demais indicadores continuam corretos. Atualize a página para tentar novamente." />
           ) : dailyTotal === 0 ? (
@@ -230,7 +230,7 @@ function NextDeparture({ row, now }: { row: TripRow | null; now: Date }) {
   const s = row ? tripSituation(row.trip, now) : null;
 
   return (
-    <section aria-labelledby="proxima-titulo" className="animate-rise relative overflow-hidden rounded-lg bg-ops-900 bg-[radial-gradient(90%_70%_at_100%_0%,rgb(19_166_181/0.32),transparent_65%)] p-5 text-white shadow-pop" style={{ animationDelay: '280ms' }}>
+    <section aria-labelledby="proxima-titulo" className="animate-rise relative overflow-hidden rounded-lg bg-ops-900 p-5 text-white shadow-pop" style={{ animationDelay: '280ms' }}>
       <h2 id="proxima-titulo" className="text-base font-bold">Próxima partida</h2>
       {!row ? (
         <div className="mt-4">

@@ -7,7 +7,7 @@ import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Field } from '../../components/ui/Field';
-import { CheckIcon, PlusIcon, UsersIcon, XIcon } from '../../components/ui/Icons';
+import { PlusIcon, UsersIcon } from '../../components/ui/Icons';
 import { DataTable, TBody, Td, Th, THead, Tr } from '../../components/admin/DataTable';
 import { EmptyState } from '../../components/admin/EmptyState';
 import { FilterTabs, type FilterOption } from '../../components/admin/FilterTabs';
@@ -16,7 +16,7 @@ import { PageHeader } from '../../components/admin/PageHeader';
 import { Panel } from '../../components/admin/Panel';
 import { SearchInput } from '../../components/admin/SearchInput';
 import { LoadingRegion, RowsSkeleton, StatCardsSkeleton } from '../../components/admin/Skeleton';
-import { StatCard } from '../../components/admin/StatCard';
+import { StatCard, StatStrip } from '../../components/admin/StatCard';
 import { useTripUsage } from './useTripUsage';
 
 type Filter = 'all' | 'active' | 'inactive';
@@ -100,11 +100,11 @@ export function DriversAdmin() {
 
       {drivers && drivers.length > 0 && (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard compact index={0} tone="navy" label="Motoristas cadastrados" value={summary.total} icon={<UsersIcon width={18} height={18} />} />
-            <StatCard compact index={1} tone="green" label="Ativos" value={summary.active} icon={<CheckIcon width={18} height={18} />} />
-            <StatCard compact index={2} tone="amber" label="Inativos" value={summary.inactive} icon={<XIcon width={18} height={18} />} />
-          </div>
+          <StatStrip className="sm:grid-cols-3">
+            <StatCard label="Motoristas cadastrados" value={summary.total} />
+            <StatCard label="Ativos" value={summary.active} />
+            <StatCard label="Inativos" value={summary.inactive} />
+          </StatStrip>
 
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <SearchInput className="lg:w-80" label="Buscar motorista pelo nome" placeholder="Buscar pelo nome" value={search} onChange={setSearch} />

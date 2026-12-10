@@ -23,7 +23,7 @@ export function DailyBars({ data, label }: { data: BarDatum[]; label: string }) 
               const h = d.count === 0 ? 0 : Math.max((d.count / max) * 100, 4);
               return (
                 <div key={d.date.getTime()} title={`${formatDay(d.date)}: ${d.count}`} className="group relative flex h-full items-end">
-                  <div className="w-full origin-bottom animate-grow rounded-t-md bg-gradient-to-t from-ops-800 to-ops-cyan transition-[filter] group-hover:brightness-110" style={{ height: `${h}%` }} />
+                  <div className="w-full origin-bottom animate-grow rounded-t-md bg-ops-800 transition-colors group-hover:bg-ops-cyan-dark" style={{ height: `${h}%` }} />
                   {d.count > 0 && (
                     <span className="pointer-events-none absolute left-1/2 -translate-x-1/2 rounded-sm bg-ops-900 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white opacity-0 transition-opacity group-hover:opacity-100" style={{ bottom: `calc(${h}% + 4px)` }}>{d.count}</span>
                   )}

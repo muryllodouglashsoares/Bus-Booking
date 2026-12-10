@@ -10,7 +10,7 @@ import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { Field } from '../../components/ui/Field';
-import { BusIcon, CheckIcon, PlusIcon, UsersIcon, XIcon } from '../../components/ui/Icons';
+import { BusIcon, PlusIcon, XIcon } from '../../components/ui/Icons';
 import { EmptyState } from '../../components/admin/EmptyState';
 import { FilterTabs, type FilterOption } from '../../components/admin/FilterTabs';
 import { MiniSeatMap } from '../../components/admin/MiniSeatMap';
@@ -19,7 +19,7 @@ import { Panel } from '../../components/admin/Panel';
 import { PlateChip } from '../../components/admin/PlateChip';
 import { SearchInput } from '../../components/admin/SearchInput';
 import { LoadingRegion, Skeleton, StatCardsSkeleton } from '../../components/admin/Skeleton';
-import { StatCard } from '../../components/admin/StatCard';
+import { StatCard, StatStrip } from '../../components/admin/StatCard';
 import { useTripUsage } from './useTripUsage';
 
 const EMPTY = new Set<number>();
@@ -164,12 +164,12 @@ export function BusesAdmin() {
 
       {buses && buses.length > 0 && (
         <>
-          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <StatCard compact index={0} tone="navy" label="Ônibus cadastrados" value={summary.total} icon={<BusIcon width={18} height={18} />} />
-            <StatCard compact index={1} tone="green" label="Ativos" value={summary.active} icon={<CheckIcon width={18} height={18} />} />
-            <StatCard compact index={2} tone="amber" label="Inativos" value={summary.inactive} icon={<XIcon width={18} height={18} />} />
-            <StatCard compact index={3} tone="cyan" label="Capacidade ativa" value={summary.seats} hint="assentos nos ônibus ativos" icon={<UsersIcon width={18} height={18} />} />
-          </div>
+          <StatStrip className="grid-cols-2 xl:grid-cols-4">
+            <StatCard label="Ônibus cadastrados" value={summary.total} />
+            <StatCard label="Ativos" value={summary.active} />
+            <StatCard label="Inativos" value={summary.inactive} />
+            <StatCard label="Capacidade ativa" value={summary.seats} hint="assentos nos ônibus ativos" />
+          </StatStrip>
 
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <SearchInput className="lg:w-80" label="Buscar ônibus por identificação, placa ou categoria" placeholder="Buscar ônibus" value={search} onChange={setSearch} />

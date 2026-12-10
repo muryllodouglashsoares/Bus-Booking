@@ -8,7 +8,7 @@ import { Alert } from '../../components/ui/Alert';
 import { Badge } from '../../components/ui/Badge';
 import { Button, LinkButton } from '../../components/ui/Button';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { ActivityIcon, BanIcon, CalendarIcon, MapIcon, PencilIcon, PlusIcon, RouteIcon } from '../../components/ui/Icons';
+import { BanIcon, MapIcon, PencilIcon, PlusIcon, RouteIcon } from '../../components/ui/Icons';
 import { DataTable, TBody, Td, Th, THead, Tr } from '../../components/admin/DataTable';
 import { EmptyState } from '../../components/admin/EmptyState';
 import { FilterTabs, type FilterOption } from '../../components/admin/FilterTabs';
@@ -16,7 +16,7 @@ import { PageHeader } from '../../components/admin/PageHeader';
 import { RowActionButton, RowActionLink } from '../../components/admin/RowAction';
 import { SearchInput } from '../../components/admin/SearchInput';
 import { LoadingRegion, RowsSkeleton, StatCardsSkeleton } from '../../components/admin/Skeleton';
-import { StatCard } from '../../components/admin/StatCard';
+import { StatCard, StatStrip } from '../../components/admin/StatCard';
 import { situationLabel, situationTone, tripSituation, type TripSituation } from './tripStatus';
 
 type Filter = 'all' | TripSituation;
@@ -107,12 +107,12 @@ export function TripsAdmin() {
 
       {trips && trips.length > 0 && (
         <>
-          <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            <StatCard compact index={0} tone="navy" label="Total de viagens" value={summary.total} icon={<RouteIcon width={18} height={18} />} />
-            <StatCard compact index={1} tone="green" label="Abertas para reservas" value={summary.open} icon={<CalendarIcon width={18} height={18} />} />
-            <StatCard compact index={2} tone="blue" label="Em andamento" value={summary.inProgress} icon={<ActivityIcon width={18} height={18} />} />
-            <StatCard compact index={3} tone="amber" label="Encerradas ou canceladas" value={summary.done} icon={<BanIcon width={18} height={18} />} />
-          </div>
+          <StatStrip className="grid-cols-2 xl:grid-cols-4">
+            <StatCard label="Total de viagens" value={summary.total} />
+            <StatCard label="Abertas para reservas" value={summary.open} />
+            <StatCard label="Em andamento" value={summary.inProgress} />
+            <StatCard label="Encerradas ou canceladas" value={summary.done} />
+          </StatStrip>
 
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <SearchInput className="lg:w-80" label="Buscar viagem por origem ou destino" placeholder="Buscar por origem ou destino" value={search} onChange={setSearch} />

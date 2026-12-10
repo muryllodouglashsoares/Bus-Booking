@@ -8,12 +8,11 @@ export function Skeleton({ className = '' }: { className?: string }) {
 /** Esqueleto de uma fileira de indicadores. */
 export function StatCardsSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className={`grid gap-px overflow-hidden rounded-lg border border-line bg-line shadow-card ${count === 3 ? 'grid-cols-3' : 'grid-cols-2 xl:grid-cols-4'}`}>
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="rounded-lg border border-line bg-surface p-5 shadow-card">
+        <div key={i} className="bg-surface px-5 py-4">
           <Skeleton className="h-4 w-24" />
-          <Skeleton className="mt-4 h-8 w-20" />
-          <Skeleton className="mt-3 h-3 w-36" />
+          <Skeleton className="mt-3 h-8 w-16" />
         </div>
       ))}
     </div>
