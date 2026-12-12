@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { buildLayout } from '../../domain/layout';
 import BusScene from './BusScene';
 import { createBusDims } from './busDims';
 import { HeroCopy } from './HeroCopy';
 import { HeroStatic } from './HeroStatic';
 import { JourneyNarrative } from './JourneyNarrative';
+import type { LoadTracker } from './loadProgress';
+import { SceneLoading } from './SceneLoading';
 import { useMediaQuery } from './useMediaQuery';
 import { useScrollProgress } from './useScrollProgress';
 
@@ -14,6 +16,8 @@ const JOURNEY_LAYOUT = buildLayout({ rows: 11, left: 2, right: 2 });
 interface Props {
   /** `prefers-reduced-motion`: pose estática, sem travessia e sem scroll longo. */
   reducedMotion: boolean;
+  /** Etapas reais da preparação da cena: alimenta a tela de carregamento e libera a entrada do canvas. */
+  tracker: LoadTracker;
 }
 
 /**
@@ -21,13 +25,15 @@ interface Props {
  * do percurso) são HTML real, fora do canvas, com opacidade ligada ao progresso; a cena (aria-hidden) só lê o
  * progresso. O scroll nunca é interceptado.
  */
-export default function BusJourney({ reducedMotion }: Props) {
+export default function BusJourney({ reducedMotion, tracker }: Props) {
   const compact = useMediaQuery('(max-width: 1023px)');
   const containerRef = useRef<HTMLElement>(null);
   const { progressRef, subscribe } = useScrollProgress(containerRef, !reducedMotion);
   const [near, setNear] = useState(true);
   const [lost, setLost] = useState(false);
   const dims = useMemo(() => createBusDims(JOURNEY_LAYOUT.rows), []);
+  // só re-renderiza quando a cena fica pronta (ou volta a ser preparada), não a cada contagem
+  const ready = useSyncExternalStore(tracker.subscribe, () => tracker.get().step === 'ready', () => false);
 
   // Descarta o canvas (e o contexto WebGL) quando a jornada está a mais de uma tela de distância.
   useEffect(() => {
@@ -45,7 +51,14 @@ export default function BusJourney({ reducedMotion }: Props) {
       <div
         className={`${reducedMotion ? 'relative h-dvh max-h-[56rem] min-h-[34rem]' : 'sticky top-0 h-dvh'} overflow-hidden bg-brand-900 text-white`}
       >
-        <div aria-hidden="true" className="absolute inset-0">
+        {/* O canvas fica invisível até o primeiro quadro existir (antes disso é só o fundo do WebGL) e então entra no
+            lugar do risco do ônibus: opacidade e um leve assentamento de escala. Com movimento reduzido, corte seco. */}
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 transition-[opacity,scale] duration-[900ms] ease-[cubic-bezier(0.2,0.7,0.2,1)] motion-reduce:scale-100 ${
+            ready ? 'scale-100 opacity-100' : 'scale-[1.035] opacity-0'
+          }`}
+        >
           {near && (
             <BusScene
               layout={JOURNEY_LAYOUT}
@@ -54,9 +67,11 @@ export default function BusJourney({ reducedMotion }: Props) {
               compact={compact}
               reducedMotion={reducedMotion}
               onContextLost={() => setLost(true)}
+              tracker={tracker}
             />
           )}
         </div>
+        {near && <SceneLoading tracker={tracker} />}
         <HeroCopy subscribe={reducedMotion ? undefined : subscribe} />
         {!reducedMotion && <JourneyNarrative subscribe={subscribe} dims={dims} compact={compact} />}
       </div>

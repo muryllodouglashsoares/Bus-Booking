@@ -39,3 +39,14 @@ Quinze personagens procedurais (14 passageiros + motorista) sentam nos bancos do
   mobile) só enquanto a cabine está à vista; com `prefers-reduced-motion` ninguém se mexe e não há pulso.
 - `seatPlacement.ts`: posições dos bancos e do posto do motorista, compartilhadas com o `BusModel`.
 Só existem no ônibus procedural (com `VITE_BUS_GLB_URL` o modelo externo não tem a disposição dos bancos).
+
+## Carregamento da jornada 3D
+
+Desenho no Figma: "Rota Certa — tela de carregamento da jornada 3D". Implementação: `SceneLoading.tsx` (visual) e `loadProgress.ts` (estado real, sem three).
+
+- Cinco etapas reais, uma por trecho da rota: **Cena** (chunk do three/R3F), **Ônibus** (contexto WebGL e montagem), **Materiais** (`prepareScene`: compilar, esperar o driver, finalizar), **Texturas** (`gl.initTexture`) e **Partida** (primeiro quadro desenhado). A parada só acende quando a etapa termina.
+- Não há porcentagem nem tempo simulado. As contagens "12 de 41" vêm de `prepareScene` e só são relatadas nas pausas entre fatias (no máximo uma vez por quadro).
+- O canvas fica em `frameloop="never"` até `prepareScene` terminar (é isso que evita o travamento do primeiro render). Se a preparação falhar, a cena é liberada e o three compila no primeiro quadro.
+- `BusJourney` mantém o canvas invisível até a etapa `ready` e então o faz entrar (opacidade + escala 1,035→1, 900 ms) no lugar do risco do ônibus, que some junto com a linha. Com movimento reduzido tudo é corte seco.
+- Só `transform` e `opacity` se movem. As faixas do trecho em andamento usam `motion-safe:animate-lane` e param com movimento reduzido.
+- `HeroStatic` só mostra a linha quando recebe `tracker` (fallback do Suspense). O hero de reserva (sem WebGL, contexto perdido, erro) continua sem ela.

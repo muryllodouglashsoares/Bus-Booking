@@ -5,6 +5,7 @@ import { LinkButton } from '../../components/ui/Button';
 import { HeroStatic } from '../../components/landing/HeroStatic';
 import { JourneyBoundary } from '../../components/landing/JourneyBoundary';
 import { JourneyStatic } from '../../components/landing/JourneyStatic';
+import { createLoadTracker } from '../../components/landing/loadProgress';
 import { useMediaQuery } from '../../components/landing/useMediaQuery';
 import { hasWebGL } from '../../components/landing/webgl';
 
@@ -27,13 +28,15 @@ const perks = [
 export function Landing() {
   const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [webgl] = useState(hasWebGL);
+  // Etapas reais da preparação da jornada 3D, da chegada do chunk ao primeiro quadro (ver `SceneLoading`).
+  const [tracker] = useState(createLoadTracker);
 
   return (
     <>
       {webgl ? (
         <JourneyBoundary fallback={<HeroStatic />}>
-          <Suspense fallback={<HeroStatic />}>
-            <BusJourney reducedMotion={reducedMotion} />
+          <Suspense fallback={<HeroStatic tracker={tracker} />}>
+            <BusJourney reducedMotion={reducedMotion} tracker={tracker} />
           </Suspense>
         </JourneyBoundary>
       ) : (
