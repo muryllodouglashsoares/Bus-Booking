@@ -5,7 +5,10 @@ rules_version = '2';
 //  - A disponibilidade é derivada dos documentos trips/{tripId}/occupiedSeats/{seat}.
 //    Criar um desses documentos só é permitido junto com uma reserva confirmada (mesma transação),
 //    e um documento existente nunca pode ser sobrescrito => dois usuários não ocupam o mesmo assento.
-//  - Reservas (dados pessoais) só podem ser lidas e canceladas por administradores.
+//  - Reservas (dados pessoais) só podem ser lidas e canceladas por administradores. O cancelamento só é aceito junto da
+//    remoção de TODOS os assentos da reserva e do log de auditoria correspondente (reserva, ocupação e auditoria nunca divergem).
+//  - Limite de chamadas de acesso (get/exists/getAfter/existsAfter): 10 por operação e 20 por batch/transação; os custos de cada
+//    regra estão comentados em docs/ARCHITECTURE.md.
 //  - Administradores = usuários autenticados com documento ativo em adminUsers/{uid},
 //    criado apenas pelo Console do Firebase (nunca pelo app).
 service cloud.firestore {
@@ -126,19 +129,31 @@ service cloud.firestore {
 
     // ---------- Reservas (dados pessoais) ----------
 
-    // Cada assento da reserva precisa ter o documento de ocupação criado na mesma operação.
+    // Cada assento da reserva precisa ter o documento de ocupação criado na mesma operação E apontando para esta reserva.
+    // (Só existsAfter bastaria para uma reserva "carona" sobre um assento já ocupado por outra: o documento existe, mas não é dela.
+    //  Como ocupações nunca são atualizadas, apontar para esta reserva só é possível se o documento foi criado nesta operação.)
     // As regras não têm laços, então a verificação é desenrolada até o limite de 6 assentos.
-    function claimed(d, i) {
-      return d.seats.size() <= i || existsAfter(seatPath(d.tripId, d.seats[i]));
+    function claimed(d, i, rid) {
+      return d.seats.size() <= i || getAfter(seatPath(d.tripId, d.seats[i])).data.reservationId == rid;
     }
 
     function seatIsInt(d, i) {
       return d.seats.size() <= i || d.seats[i] is int;
     }
 
-    function allSeatsClaimed(d) {
-      return claimed(d, 0) && claimed(d, 1) && claimed(d, 2)
-        && claimed(d, 3) && claimed(d, 4) && claimed(d, 5);
+    function allSeatsClaimed(d, rid) {
+      return claimed(d, 0, rid) && claimed(d, 1, rid) && claimed(d, 2, rid)
+        && claimed(d, 3, rid) && claimed(d, 4, rid) && claimed(d, 5, rid);
+    }
+
+    // No cancelamento, todo assento da reserva precisa deixar de existir na mesma operação (nenhum assento fica preso).
+    function released(d, i) {
+      return d.seats.size() <= i || !existsAfter(seatPath(d.tripId, d.seats[i]));
+    }
+
+    function allSeatsReleased(d) {
+      return released(d, 0) && released(d, 1) && released(d, 2)
+        && released(d, 3) && released(d, 4) && released(d, 5);
     }
 
     function tripAcceptsSeats(d) {
@@ -150,7 +165,7 @@ service cloud.firestore {
         && d.seats.hasOnly(bus.seatNumbers);
     }
 
-    function validNewReservation(d) {
+    function validNewReservation(d, rid) {
       return d.keys().hasOnly(['tripId', 'seats', 'passengerName', 'phone', 'status', 'createdAt'])
         && d.keys().hasAll(['tripId', 'seats', 'passengerName', 'phone', 'status', 'createdAt'])
         && d.status == 'confirmed'
@@ -165,7 +180,7 @@ service cloud.firestore {
         && seatIsInt(d, 3) && seatIsInt(d, 4) && seatIsInt(d, 5)
         && d.seats.toSet().size() == d.seats.size()
         && tripAcceptsSeats(d)
-        && allSeatsClaimed(d);
+        && allSeatsClaimed(d, rid);
     }
 
     function validCancellation(reservationId) {
@@ -174,12 +189,13 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelledAt', 'cancelledBy'])
         && request.resource.data.cancelledAt == request.time
         && request.resource.data.cancelledBy == request.auth.uid
-        && existsAfter(/databases/$(database)/documents/auditLogs/$('cancel_' + reservationId));
+        && existsAfter(/databases/$(database)/documents/auditLogs/$('cancel_' + reservationId))
+        && allSeatsReleased(resource.data);
     }
 
     match /reservations/{reservationId} {
       allow get, list: if isAdmin();
-      allow create: if validNewReservation(request.resource.data);
+      allow create: if validNewReservation(request.resource.data, reservationId);
       allow update: if isAdmin() && validCancellation(reservationId);
       allow delete: if false;
     }
@@ -191,7 +207,12 @@ service cloud.firestore {
       allow create: if isAdmin()
         && request.resource.data.keys().hasOnly(['action', 'actorUid', 'targetType', 'targetId', 'createdAt', 'meta'])
         && request.resource.data.actorUid == request.auth.uid
-        && request.resource.data.createdAt == request.time;
+        && request.resource.data.createdAt == request.time
+        // O log "cancel_{id}" que autoriza um cancelamento precisa descrever exatamente esse cancelamento.
+        && (!logId.matches('^cancel_.*')
+          || (request.resource.data.action == 'reservation.cancelled'
+            && request.resource.data.targetType == 'reservation'
+            && logId == 'cancel_' + request.resource.data.targetId));
       allow update, delete: if false;
     }
   }

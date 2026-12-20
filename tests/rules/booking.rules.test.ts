@@ -2,60 +2,31 @@
  * Testes de integração das regras do Firestore e da operação real de reserva/cancelamento,
  * executados no emulador (`npm run test:rules`). Não testam apenas a interface.
  */
-import { readFileSync } from 'node:fs';
 import {
-  assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment,
+  assertFails, assertSucceeds, type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  Timestamp, collection, doc, getDoc, getDocs, serverTimestamp, setDoc, writeBatch, type Firestore,
+  collection, doc, getDoc, getDocs, serverTimestamp, setDoc, writeBatch,
 } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BookingError } from '../../src/domain/errors';
-import { buildLayout, seatNumbersOf } from '../../src/domain/layout';
 import { cancelReservation } from '../../src/services/admin';
 import { createReservation } from '../../src/services/bookings';
+import { asFs, bookingInput as input, occupiedIds, resetAndSeed, startEnv, tripData, type Contexts } from './helpers';
 
+let ctx: Contexts;
 let env: RulesTestEnvironment;
-
-const layout = buildLayout({ rows: 2, left: 2, right: 2 }); // 8 assentos
-const DAY = 24 * 3600 * 1000;
-const future = () => Timestamp.fromMillis(Date.now() + 7 * DAY);
-const past = () => Timestamp.fromMillis(Date.now() - DAY);
-
-const asFs = (ctx: { firestore: () => unknown }) => ctx.firestore() as unknown as Firestore;
-const anon = () => asFs(env.unauthenticatedContext());
-const user = () => asFs(env.authenticatedContext('user-1'));
-const admin = () => asFs(env.authenticatedContext('admin-1'));
-
-const input = (tripId: string, seats: number[]) => ({ tripId, seats, passengerName: 'Maria Silva', phone: '(83) 99999-8888' });
-const occupiedIds = async (db: Firestore, tripId: string) =>
-  (await getDocs(collection(db, 'trips', tripId, 'occupiedSeats'))).docs.map((d) => d.id).sort();
-
-const tripBase = { busId: 'bus-1', driverId: 'drv-1', origin: 'Itaporanga', destination: 'João Pessoa', arrivalAt: null };
+const anon = () => ctx.anon();
+const user = () => ctx.user();
+const admin = () => ctx.admin();
 
 beforeAll(async () => {
-  env = await initializeTestEnvironment({
-    projectId: 'demo-bus-booking',
-    firestore: { rules: readFileSync('firestore.rules', 'utf8') },
-  });
+  ctx = await startEnv();
+  env = ctx.env;
 });
 afterAll(async () => { await env.cleanup(); });
 
-beforeEach(async () => {
-  await env.clearFirestore();
-  await env.withSecurityRulesDisabled(async (ctx) => {
-    const db = asFs(ctx);
-    await setDoc(doc(db, 'adminUsers', 'admin-1'), { name: 'Admin', active: true });
-    await setDoc(doc(db, 'buses', 'bus-1'), {
-      plate: 'ABC1D23', label: 'Ônibus 1', category: 'Convencional', status: 'active', seatNumbers: seatNumbersOf(layout), layout,
-    });
-    await setDoc(doc(db, 'trips', 'trip-1'), { ...tripBase, departureAt: future(), status: 'scheduled', acceptingReservations: true });
-    await setDoc(doc(db, 'trips', 'trip-2'), { ...tripBase, departureAt: future(), status: 'scheduled', acceptingReservations: true });
-    await setDoc(doc(db, 'trips', 'trip-cancelled'), { ...tripBase, departureAt: future(), status: 'cancelled', acceptingReservations: false });
-    await setDoc(doc(db, 'trips', 'trip-closed'), { ...tripBase, departureAt: future(), status: 'scheduled', acceptingReservations: false });
-    await setDoc(doc(db, 'trips', 'trip-past'), { ...tripBase, departureAt: past(), status: 'scheduled', acceptingReservations: true });
-  });
-});
+beforeEach(async () => { await resetAndSeed(env); });
 
 describe('reserva', () => {
   it('reserva um único assento e o torna ocupado', async () => {
@@ -249,15 +220,15 @@ describe('consulta pública de viagens', () => {
   });
 
   it('o público não cria nem altera viagens, ônibus ou motoristas', async () => {
-    await assertFails(setDoc(doc(anon(), 'trips', 'novo'), { ...tripBase, departureAt: future(), status: 'scheduled', acceptingReservations: true }));
+    await assertFails(setDoc(doc(anon(), 'trips', 'novo'), tripData('open')));
     await assertFails(setDoc(doc(user(), 'buses', 'bus-x'), { plate: 'X' }));
     await assertFails(getDoc(doc(anon(), 'drivers', 'drv-1')));
   });
 
   it('administrador cria viagem válida e a regra recusa dados inválidos', async () => {
     const db = admin();
-    await assertSucceeds(setDoc(doc(db, 'trips', 'nova'), { ...tripBase, departureAt: future(), status: 'scheduled', acceptingReservations: true }));
-    await assertFails(setDoc(doc(db, 'trips', 'ruim'), { ...tripBase, busId: 'inexistente', departureAt: future(), status: 'scheduled', acceptingReservations: true }));
-    await assertFails(setDoc(doc(db, 'trips', 'ruim2'), { ...tripBase, departureAt: future(), status: 'qualquer', acceptingReservations: true }));
+    await assertSucceeds(setDoc(doc(db, 'trips', 'nova'), tripData('open')));
+    await assertFails(setDoc(doc(db, 'trips', 'ruim'), { ...tripData('open'), busId: 'inexistente' }));
+    await assertFails(setDoc(doc(db, 'trips', 'ruim2'), { ...tripData('open'), status: 'qualquer' }));
   });
 });

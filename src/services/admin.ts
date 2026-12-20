@@ -1,3 +1,4 @@
+import { FirebaseError } from 'firebase/app';
 import {
   Timestamp, collection, doc, getDoc, getDocs, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc,
   where, writeBatch, getCountFromServer, limit, type Firestore, type Unsubscribe,
@@ -186,5 +187,29 @@ export async function cancelReservation(db: Firestore, actorUid: string, reserva
     doc(db, 'auditLogs', `cancel_${reservationId}`),
     auditEntry('reservation.cancelled', actorUid, 'reservation', reservationId, { tripId: reservation.tripId, seats: reservation.seats }),
   );
-  await batch.commit();
+  try {
+    await batch.commit();
+  } catch (error) {
+    throw await cancelFailure(ref, error);
+  }
+}
+
+/**
+ * Traduz a falha do batch de cancelamento. O batch é atômico: se falhou, nada foi aplicado — exceto quando a resposta se
+ * perdeu (conexão), caso em que o resultado é incerto. Cancelar de novo é seguro: a regra só aceita confirmed -> cancelled.
+ */
+async function cancelFailure(ref: ReturnType<typeof doc>, error: unknown): Promise<Error> {
+  const code = error instanceof FirebaseError ? error.code : '';
+  if (code === 'unavailable' || code === 'deadline-exceeded')
+    return new Error('Sem conexão com o servidor. Não foi possível confirmar o cancelamento: atualize a lista para ver a situação atual e tente de novo, se preciso.');
+  if (code === 'permission-denied' || code === 'aborted' || code === 'failed-precondition') {
+    try {
+      const snap = await getDoc(ref);
+      if (snap.exists() && snap.data().status === 'cancelled') return new Error('Esta reserva já foi cancelada.');
+    } catch {
+      // Sem releitura: usa a mensagem genérica abaixo.
+    }
+    return new Error('Não foi possível cancelar a reserva. Atualize a lista e tente novamente.');
+  }
+  return error instanceof Error ? error : new Error('Não foi possível cancelar a reserva.');
 }

@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { reservationSignature } from '../../domain/attempt';
 import { BookingError } from '../../domain/errors';
 import { MAX_SEATS_PER_RESERVATION, pruneSelection, toggleSeat, type RejectReason } from '../../domain/selection';
 import type { Bus, Trip } from '../../domain/types';
 import { useOccupiedSeats } from '../../hooks/useOccupiedSeats';
-import { createReservation } from '../../services/bookings';
+import { createReservation, newReservationId } from '../../services/bookings';
 import { db } from '../../services/firebase';
 import { getBus, getOpenTrip } from '../../services/trips';
 import { BookingForm } from '../../components/booking/BookingForm';
@@ -34,6 +35,12 @@ export function TripSeats() {
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [passenger, setPassenger] = useState({ name: '', phone: '' });
+  // Chave de idempotência da operação em curso: reutilizada em novas tentativas idênticas (timeout, falha de rede, duplo clique).
+  const attempt = useRef<{ signature: string; id: string } | null>(null);
+  // Bloqueio síncrono contra duplo clique (o estado `submitting` só vale depois da próxima renderização).
+  const inFlight = useRef(false);
+  // A última tentativa terminou sem resultado conhecido: a reserva pode ter sido registrada no servidor.
+  const unknownOutcome = useRef(false);
 
   useEffect(() => {
     if (!tripId) return;
@@ -60,6 +67,12 @@ export function TripSeats() {
     if (!ready) return;
     const { selected: kept, removed } = pruneSelection(selected, occupied);
     if (removed.length === 0) return;
+    if (unknownOutcome.current && removed.length === selected.length) {
+      // Depois de uma tentativa sem resposta, assentos que viram "ocupados" podem ser da própria reserva. Não os remova:
+      // confirmar de novo (mesma chave) verifica no servidor e devolve o comprovante, sem duplicar.
+      setNotice('Os assentos já constam como ocupados, possivelmente pela sua tentativa anterior. Toque em Confirmar reserva para verificar e receber o comprovante.');
+      return;
+    }
     setSelected(kept);
     setStep('select');
     setNotice(
@@ -79,14 +92,23 @@ export function TripSeats() {
   }
 
   async function confirm(value: { name: string; phone: string }) {
-    if (!data) return;
+    if (!data || inFlight.current) return;
+    inFlight.current = true;
     setSubmitting(true);
     setServerError(null);
     try {
-      const receipt = await createReservation(db, { tripId: data.trip.id, seats: selected, passengerName: value.name, phone: value.phone });
+      const request = { tripId: data.trip.id, seats: selected, passengerName: value.name, phone: value.phone };
+      const signature = reservationSignature(request);
+      if (attempt.current?.signature !== signature) {
+        attempt.current = { signature, id: newReservationId(db) };
+        unknownOutcome.current = false;
+      }
+      const receipt = await createReservation(db, { ...request, reservationId: attempt.current.id });
+      attempt.current = null;
       navigate('/reserva/confirmada', { replace: true, state: { receipt, trip: serializeTrip(data.trip), bus: { label: data.bus.label, category: data.bus.category } } });
     } catch (e) {
       const err = e instanceof BookingError ? e : new BookingError('UNKNOWN', 'Não foi possível confirmar a reserva.');
+      unknownOutcome.current = err.code === 'OUTCOME_UNKNOWN';
       setServerError(err.message);
       if (err.code === 'SEATS_UNAVAILABLE') {
         // O mapa em tempo real já refletirá o estado confirmado; voltamos à seleção.
@@ -97,6 +119,7 @@ export function TripSeats() {
       }
       if (err.code === 'TRIP_UNAVAILABLE') setLoadState('unavailable');
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
     }
   }

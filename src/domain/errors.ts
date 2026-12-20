@@ -1,8 +1,14 @@
+/**
+ * - NETWORK:          a falha ocorreu ANTES do envio da gravação: nada foi registrado.
+ * - OUTCOME_UNKNOWN:  a gravação foi enviada, mas a resposta não chegou e a releitura não provou o resultado.
+ *                     A reserva pode ou não existir; repetir com a mesma chave de idempotência é seguro.
+ */
 export type BookingErrorCode =
   | 'SEATS_UNAVAILABLE'
   | 'TRIP_UNAVAILABLE'
   | 'INVALID_DATA'
   | 'NETWORK'
+  | 'OUTCOME_UNKNOWN'
   | 'UNKNOWN';
 
 export class BookingError extends Error {

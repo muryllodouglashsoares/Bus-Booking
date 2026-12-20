@@ -11,9 +11,10 @@
    cp .firebaserc.example .firebaserc   # edite com o ID do projeto
    npm run deploy:firebase
    ```
+   Rode `npm run test:rules` antes de publicar regras (usa só o emulador).
    Aguarde o índice composto de `trips` ficar **Ativado** (Console > Firestore > Índices) antes de usar a consulta pública.
 5. Crie o primeiro admin: `docs/ADMIN_BOOTSTRAP.md` (inclui ativar o provedor E-mail/senha).
-6. (Recomendado) Ative o **App Check** com reCAPTCHA e, depois, "Impor" para Firestore.
+6. (Recomendado) Ative o **App Check** com reCAPTCHA e, depois, "Impor" para Firestore. É uma ação no Console (e exige integrar o provedor ao app): as regras limitam *o que* pode ser gravado, mas não impedem automação abusiva do próprio fluxo público de reservas. Para limites e cotas do plano Spark, consulte a documentação oficial do Firebase.
 
 ## 2. Cloudflare Pages
 
