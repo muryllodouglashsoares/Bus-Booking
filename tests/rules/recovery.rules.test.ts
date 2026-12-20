@@ -4,7 +4,8 @@
  * coberto com um Firestore simulado em tests/unit/bookings.recovery.test.ts.
  */
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
-import { disableNetwork, enableNetwork } from 'firebase/firestore';
+import { initializeApp } from 'firebase/app';
+import { connectFirestoreEmulator, getFirestore, type Firestore } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { cancelReservation } from '../../src/services/admin';
 import { createReservation, newReservationId } from '../../src/services/bookings';
@@ -13,6 +14,18 @@ import { asFs, bookingInput, expectConsistent, occupiedIds, resetAndSeed, seedRe
 let ctx: Contexts;
 let env: RulesTestEnvironment;
 const client = (uid: string) => asFs(env.authenticatedContext(uid));
+
+/**
+ * Cliente cujo servidor é inalcançável (porta local sem nada escutando): simula a rede caída.
+ * `disableNetwork()` NÃO serve aqui: transações do SDK não passam pela camada que ele desliga.
+ */
+let deadCount = 0;
+function unreachableClient(): Firestore {
+  const app = initializeApp({ projectId: 'demo-bus-booking' }, `dead-${deadCount++}`);
+  const db = getFirestore(app);
+  connectFirestoreEmulator(db, '127.0.0.1', 1);
+  return db;
+}
 
 beforeAll(async () => {
   ctx = await startEnv();
@@ -27,8 +40,7 @@ describe('falha de conexão durante a confirmação', () => {
     const key = newReservationId(db);
     const occupiedBefore = await occupiedIds(ctx.anon(), 'trip-1');
 
-    await disableNetwork(db);
-    const err = await createReservation(db, bookingInput('trip-1', [2, 3], { reservationId: key })).catch((e) => e);
+    const err = await createReservation(unreachableClient(), bookingInput('trip-1', [2, 3], { reservationId: key })).catch((e) => e);
     expect(err).toMatchObject({ name: 'BookingError', code: 'NETWORK' });
     expect(err.message).toMatch(/sem conexão/i);
     expect(err.message).toMatch(/nada foi reservado/i);
@@ -37,7 +49,7 @@ describe('falha de conexão durante a confirmação', () => {
     expect((await snapshotTrip(env, 'trip-1')).reservations).toHaveLength(0);
     expect(await occupiedIds(ctx.anon(), 'trip-1')).toEqual(occupiedBefore);
 
-    await enableNetwork(db);
+    // "Reconecta": o mesmo pedido, com a mesma chave, por um cliente que alcança o servidor.
     const receipt = await createReservation(db, bookingInput('trip-1', [2, 3], { reservationId: key }));
     expect(receipt.id).toBe(key);
     const snap = await expectConsistent(env, 'trip-1');
