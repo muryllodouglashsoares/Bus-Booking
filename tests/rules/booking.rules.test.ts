@@ -203,7 +203,8 @@ describe('acesso e cancelamento', () => {
 
   it('administrador não consegue liberar assento sem cancelar a reserva', async () => {
     await createReservation(anon(), input('trip-1', [1]));
-    await assertFails(writeBatch(admin()).delete(doc(admin(), 'trips', 'trip-1', 'occupiedSeats', '1')).commit());
+    const db = admin(); // mesma instância no batch e na referência
+    await assertFails(writeBatch(db).delete(doc(db, 'trips', 'trip-1', 'occupiedSeats', '1')).commit());
     expect(await occupiedIds(anon(), 'trip-1')).toEqual(['1']);
   });
 });
