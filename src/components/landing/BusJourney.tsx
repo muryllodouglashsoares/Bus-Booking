@@ -4,7 +4,7 @@ import BusScene from './BusScene';
 import { createBusDims } from './busDims';
 import { HeroCopy } from './HeroCopy';
 import { HeroStatic } from './HeroStatic';
-import { JourneyNarrative } from './JourneyNarrative';
+import { JourneyNarrative } from './JourneyNarrativeOverlay';
 import type { LoadTracker } from './loadProgress';
 import { SceneLoading } from './SceneLoading';
 import { useMediaQuery } from './useMediaQuery';

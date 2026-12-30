@@ -7,6 +7,7 @@ import { createBusDims, type BusDims } from './busDims';
 import { createCityEnvironment } from './busEnv';
 import { DEFAULT_FOV, clamp01, cruise, getCameraPose, type CameraPose } from './cameraPath';
 import City, { type CityApi } from './City';
+import { detectQualityProfile, type QualityProfile } from './hardwareTier';
 import type { LoadTracker } from './loadProgress';
 import { nextPaint, prepareScene } from './prepareScene';
 import { createSky } from './Sky';
@@ -15,12 +16,8 @@ import type { Subscribe } from './useScrollProgress';
 const GlbBus = lazy(() => import('./GlbBus'));
 const GLB_URL = import.meta.env.VITE_BUS_GLB_URL;
 
-/** Deslocamento total da rua (m) durante a jornada: dá a sensação de que o ônibus parte e viaja pela cidade. */
 const TRAVEL = 70;
-/** O ônibus fica parado até o embarque terminar; depois acelera, cruza e desacelera ao fim. */
 const travelAt = (p: number): number => TRAVEL * cruise(clamp01((p - 0.3) / 0.67), 0.25);
-
-/** Trecho do progresso (cabine acesa até o giro final) em que o movimento ocioso dos passageiros pede frames. */
 const IDLE_RANGE = [0.3, 0.97] as const;
 
 export interface BusSceneProps {
@@ -30,7 +27,6 @@ export interface BusSceneProps {
   compact: boolean;
   reducedMotion: boolean;
   onContextLost: () => void;
-  /** Recebe as etapas reais da preparação (montagem, materiais, texturas, primeiro quadro). */
   tracker: LoadTracker;
 }
 
@@ -41,17 +37,12 @@ interface StageProps {
   subscribe: Subscribe;
   compact: boolean;
   reducedMotion: boolean;
+  profile: QualityProfile;
   tracker: LoadTracker;
   prepared: boolean;
   onPrepared: () => void;
 }
 
-/**
- * Montado por último na árvore da cena (e, com o GLB, só depois de ele chegar): quando roda, ônibus, passageiros e
- * rua já existem. Compila e envia tudo em fatias com `prepareScene` enquanto o canvas está em `frameloop="never"`, de
- * modo que o primeiro `render` não trave a página. Se a preparação falhar, libera a cena mesmo assim (o three compila
- * no primeiro quadro, como antes).
- */
 function Preparer({ tracker, onPrepared }: { tracker: LoadTracker; onPrepared: () => void }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
@@ -61,7 +52,6 @@ function Preparer({ tracker, onPrepared }: { tracker: LoadTracker; onPrepared: (
     let cancelled = false;
     const isCancelled = () => cancelled;
     (async () => {
-      // os efeitos do Stage (reflexos em `scene.environment`) rodam no mesmo commit: espera um quadro
       await nextPaint();
       if (cancelled) return;
       try {
@@ -79,8 +69,19 @@ function Preparer({ tracker, onPrepared }: { tracker: LoadTracker; onPrepared: (
   return null;
 }
 
-/** Câmera dirigida pelo progresso do scroll (com amortecimento), luzes, céu, névoa e cidade. */
-function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion, tracker, prepared, onPrepared }: StageProps) {
+/** Câmera dirigida pelo scroll, iluminação cinematográfica em hora azul, névoa e cidade. */
+function Stage({
+  layout,
+  dims,
+  progressRef,
+  subscribe,
+  compact,
+  reducedMotion,
+  profile,
+  tracker,
+  prepared,
+  onPrepared,
+}: StageProps) {
   const camera = useThree((s) => s.camera) as THREE.PerspectiveCamera;
   const invalidate = useThree((s) => s.invalidate);
   const frameloop = useThree((s) => s.frameloop);
@@ -88,7 +89,7 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion, t
   const scene = useThree((s) => s.scene);
 
   const bus = useRef<THREE.Group>(null);
-  const ambient = useRef<THREE.AmbientLight>(null);
+  const hemi = useRef<THREE.HemisphereLight>(null);
   const moon = useRef<THREE.DirectionalLight>(null);
   const warm = useRef<THREE.DirectionalLight>(null);
   const cabinLight = useRef<THREE.PointLight>(null);
@@ -98,15 +99,12 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion, t
   const firstFrame = useRef(false);
 
   const sky = useMemo(createSky, []);
-  const fog = useMemo(() => new THREE.Fog('#8a5a82', 30, 125), []);
-  const background = useMemo(() => new THREE.Color('#0a1630'), []);
+  const fog = useMemo(() => new THREE.Fog('#383963', 32, 132), []);
+  const background = useMemo(() => new THREE.Color('#08132e'), []);
   useEffect(() => () => sky.dispose(), [sky]);
 
-  // frameloop="demand": cada mudança de scroll pede um novo frame (enquanto a cena é preparada, "never" ignora o pedido).
   useEffect(() => subscribe(() => invalidate()), [subscribe, invalidate]);
 
-  // Preparada: o canvas passa para "demand". O pedido do primeiro quadro só vale depois dessa troca (em "never" o
-  // `invalidate` é ignorado), por isso espera o `frameloop` do store, e não só a prop `prepared`.
   useEffect(() => {
     if (!prepared) return;
     tracker.set('frame');
@@ -115,19 +113,16 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion, t
     if (prepared && frameloop === 'demand') invalidate();
   }, [prepared, frameloop, invalidate]);
 
-  // Movimento ocioso dos passageiros: com frameloop="demand" ninguém pede frames quando o scroll para, então um pulso
-  // de ~30 fps (24 no mobile) mantém a cabine viva, mas só enquanto ela está à vista e a aba visível. Nada roda
-  // fora do trecho do interior (hero, fim da jornada, canvas descartado) nem com movimento reduzido.
+  // Pulso adaptativo para o movimento ocioso dos passageiros apenas enquanto a cabine está à vista
   useEffect(() => {
     if (reducedMotion || GLB_URL) return;
     const id = window.setInterval(() => {
       const p = smoothed.current;
       if (p > IDLE_RANGE[0] && p < IDLE_RANGE[1] && !document.hidden) invalidate();
-    }, compact ? 1000 / 24 : 1000 / 30);
+    }, 1000 / profile.idleFps);
     return () => window.clearInterval(id);
-  }, [reducedMotion, compact, invalidate]);
+  }, [reducedMotion, profile.idleFps, invalidate]);
 
-  // reflexos procedurais para pintura, cromados e vidros
   useEffect(() => {
     const env = createCityEnvironment(gl);
     scene.environment = env.texture;
@@ -139,7 +134,6 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion, t
   }, [gl, scene, invalidate]);
 
   useFrame((state, delta) => {
-    // `useFrame` roda antes do render do mesmo quadro: o aviso vai no quadro seguinte, com a imagem já entregue.
     if (!firstFrame.current) {
       firstFrame.current = true;
       requestAnimationFrame(() => tracker.set('ready'));
@@ -147,7 +141,7 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion, t
     const target = reducedMotion ? 0 : progressRef.current;
     smoothed.current += (target - smoothed.current) * (1 - Math.exp(-Math.min(delta, 0.05) * 9));
     if (Math.abs(target - smoothed.current) < 0.0004) smoothed.current = target;
-    else state.invalidate(); // ainda assentando: continua até convergir e então para
+    else state.invalidate();
 
     const pose = getCameraPose(smoothed.current, dims, {
       aspect: state.size.width / Math.max(1, state.size.height),
@@ -164,13 +158,13 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion, t
     fog.color.copy(sky.fog);
     cityApi.current?.update(reducedMotion ? 0 : travelAt(smoothed.current), pose.darkness);
 
-    scene.environmentIntensity = 1 - 0.45 * pose.darkness;
-    if (ambient.current) ambient.current.intensity = (compact ? 0.62 : 0.42) + pose.cabin * (compact ? 0.35 : 0.15);
-    if (moon.current) moon.current.intensity = 1.5 * (1 - 0.5 * pose.darkness);
-    if (warm.current) warm.current.intensity = 0.55 * (1 - 0.4 * pose.darkness);
+    scene.environmentIntensity = (profile.tier === 'low' ? 0.8 : 1.0) * (1 - 0.42 * pose.darkness);
+    if (hemi.current) hemi.current.intensity = (compact ? 0.72 : 0.56) + pose.cabin * (compact ? 0.4 : 0.2);
+    if (moon.current) moon.current.intensity = 1.65 * (1 - 0.48 * pose.darkness);
+    if (warm.current) warm.current.intensity = 0.7 * (1 - 0.35 * pose.darkness);
     if (cabinLight.current) {
-      cabinLight.current.intensity = pose.cabin * 12;
-      cabinLight.current.position.set(pose.position[0], pose.position[1] + 0.3, pose.position[2]);
+      cabinLight.current.intensity = pose.cabin * 10.5;
+      cabinLight.current.position.set(pose.position[0], pose.position[1] + 0.28, pose.position[2]);
     }
   });
 
@@ -179,10 +173,24 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion, t
       <primitive object={background} attach="background" />
       <primitive object={fog} attach="fog" />
       <primitive object={sky.mesh} />
-      <ambientLight ref={ambient} intensity={0.6} />
-      <directionalLight ref={moon} position={[10, 12, -10]} intensity={2.2} color="#c9d4ff" />
-      <directionalLight ref={warm} position={[-8, 3, 14]} intensity={0.9} color="#ff9d5c" />
-      {!compact && <pointLight ref={cabinLight} color="#ffd9a0" distance={10} decay={1.5} intensity={0} />}
+      <hemisphereLight ref={hemi} args={['#9db4ec', '#202636', 0.6]} />
+      <directionalLight
+        ref={moon}
+        position={[11, 14, -12]}
+        intensity={1.65}
+        color="#d4e0ff"
+        castShadow={profile.shadows}
+        shadow-mapSize={[1024, 1024]}
+        shadow-bias={-0.0004}
+        shadow-camera-left={-13}
+        shadow-camera-right={13}
+        shadow-camera-top={13}
+        shadow-camera-bottom={-13}
+        shadow-camera-near={1}
+        shadow-camera-far={48}
+      />
+      <directionalLight ref={warm} position={[-9, 4, 14]} intensity={0.7} color="#ffa86c" />
+      {profile.tier !== 'low' && !compact && <pointLight ref={cabinLight} color="#ffdfb3" distance={10} decay={1.5} intensity={0} />}
       <City compact={compact} apiRef={cityApi} />
       <group ref={bus}>
         {GLB_URL ? (
@@ -204,19 +212,24 @@ function Stage({ layout, dims, progressRef, subscribe, compact, reducedMotion, t
 export default function BusScene({ layout, progressRef, subscribe, compact, reducedMotion, onContextLost, tracker }: BusSceneProps) {
   const dims = useMemo(() => createBusDims(layout.rows), [layout.rows]);
   const start = useMemo(() => getCameraPose(0, dims, { compact }), [dims, compact]);
-  // Nenhum quadro antes de a cena estar compilada: é o que evita o travamento do primeiro render.
+  const profile = useMemo(() => detectQualityProfile(compact, reducedMotion), [compact, reducedMotion]);
   const [prepared, setPrepared] = useState(false);
   const onPrepared = useMemo(() => () => setPrepared(true), []);
 
-  // Canvas novo (primeira vez ou de volta à jornada): a contagem recomeça na montagem.
   useEffect(() => tracker.set('build'), [tracker]);
 
   return (
     <Canvas
-      flat
+      shadows={profile.shadows}
       frameloop={prepared ? 'demand' : 'never'}
-      dpr={compact ? [1, 1.5] : [1, 2]}
-      gl={{ antialias: !compact, alpha: false, powerPreference: 'high-performance' }}
+      dpr={profile.dpr}
+      gl={{
+        antialias: profile.antialias,
+        alpha: false,
+        powerPreference: 'high-performance',
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.08,
+      }}
       camera={{ fov: DEFAULT_FOV, near: 0.08, far: 220, position: [...start.position] }}
       onCreated={({ gl }) => {
         gl.domElement.addEventListener('webglcontextlost', (e) => {
@@ -232,6 +245,7 @@ export default function BusScene({ layout, progressRef, subscribe, compact, redu
         subscribe={subscribe}
         compact={compact}
         reducedMotion={reducedMotion}
+        profile={profile}
         tracker={tracker}
         prepared={prepared}
         onPrepared={onPrepared}
