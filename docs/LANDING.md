@@ -27,7 +27,14 @@ Com `prefers-reduced-motion` ou sem WebGL, `JourneyStatic` mostra as mesmas fras
 ## Identidade
 - Tokens em `src/index.css` (espelhados em `palette.ts` para a cena 3D e no Figma, arquivo "Rota Certa — direção visual e design system").
 - Marca: `components/ui/Logo.tsx` e `public/favicon.svg` (mesmo desenho).
-- Cena: céu/névoa em `Sky.ts`, reflexos em `busEnv.ts`, bancos em `busGeometry.ts`, abrigo e placa de ponto em `City.tsx`.
+- Cena: céu/névoa em `Sky.ts`, reflexos em `busEnv.ts`, bancos em `busGeometry.ts`, abrigo e placa de ponto em `City.tsx`,
+  prédios e mobiliário em `cityGen.ts`, fachadas e vitrines em `cityTextures.ts`, carros, árvores e praça em `cityProps.ts`.
+
+## Canvas e luz
+- A jornada a mais de uma tela de distância desmonta o canvas. O ouvinte de perda de contexto (`watchContextLoss`) vive
+  dentro da árvore do `Canvas`, para o descarte proposital não ser tratado como falha.
+- Só os perfis com GPU fora do celular têm luz pontual na cabine. Ao mudar materiais do interior, confira também celular
+  e perfil `low`. Detalhes em `docs/EVOLUCAO_3D.md`.
 
 ## Passageiros
 Quinze personagens procedurais (14 passageiros + motorista) sentam nos bancos do `BusModel`.

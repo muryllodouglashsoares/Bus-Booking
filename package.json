@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:rules": "firebase emulators:exec --only firestore --project demo-bus-booking \"vitest run --config vitest.rules.config.ts\"",
     "test:e2e": "firebase emulators:exec --only auth,firestore --project demo-bus-booking \"playwright test\"",
+    "test:landing": "playwright test -c playwright.landing.config.ts",
     "e2e:install": "playwright install chromium",
     "validate": "npm run typecheck && npm test && npm run test:rules && npm run test:e2e && npm run build",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-bus-booking",

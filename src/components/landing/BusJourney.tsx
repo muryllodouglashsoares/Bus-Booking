@@ -71,6 +71,8 @@ export default function BusJourney({ reducedMotion, tracker }: Props) {
             />
           )}
         </div>
+        {/* Faixa escura sob o cabeçalho transparente: mantém o menu branco legível sobre o teto claro da cabine. */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-28 bg-linear-to-b from-brand-900/80 via-brand-900/45 to-transparent" />
         {near && <SceneLoading tracker={tracker} />}
         <HeroCopy subscribe={reducedMotion ? undefined : subscribe} />
         {!reducedMotion && <JourneyNarrative subscribe={subscribe} dims={dims} compact={compact} />}

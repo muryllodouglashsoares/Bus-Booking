@@ -109,8 +109,8 @@ function buildHead(spec: CharacterSpec): THREE.BufferGeometry {
 
   // Crânio esculpido + mandíbula definida + orelhas discretas
   parts.push(ball(C, v(HEAD.rx, HEAD.ry, HEAD.rz), skin, euler(), [20, 14]));
-  parts.push(ball(rel(0, -0.056, -0.025), v(0.052, 0.052, 0.062), skin, euler(-0.18), [14, 10]));
-  parts.push(ball(rel(0, -0.088, -0.055), v(0.028, 0.022, 0.03), skin, euler(), [10, 6]));
+  parts.push(ball(rel(0, -0.056, -0.012), v(0.054, 0.05, 0.062), skin, euler(-0.18), [14, 10]));
+  parts.push(ball(rel(0, -0.084, -0.04), v(0.028, 0.022, 0.028), skin, euler(), [10, 6]));
   for (const s of [-1, 1]) parts.push(ball(rel(s * 0.084, -0.008, 0.006), v(0.01, 0.022, 0.014), shadow, euler(0, s * 0.15, 0), lo));
 
   // Traços faciais sutis e naturais (sem olhos esbugalhados nem nariz redondo)
@@ -137,7 +137,7 @@ function buildHead(spec: CharacterSpec): THREE.BufferGeometry {
     ),
   );
   // Lábios naturais no tom de pele
-  const mouthZ = faceZ(0, -0.048) - (spec.beard ? 0.01 : 0);
+  const mouthZ = faceZ(0, -0.048) - (spec.beard ? 0.003 : 0);
   parts.push(
     paint(
       new THREE.BoxGeometry(0.026, 0.0042, 0.005),
@@ -189,7 +189,7 @@ function buildHead(spec: CharacterSpec): THREE.BufferGeometry {
   }
 
   if (spec.beard) {
-    parts.push(ball(rel(0, -0.056, -0.024), v(0.072, 0.048, 0.074), hair, euler(-0.15), [14, 8]));
+    parts.push(ball(rel(0, -0.058, -0.015), v(0.07, 0.046, 0.068), hair, euler(-0.15), [14, 8]));
     parts.push(paint(new THREE.BoxGeometry(0.038, 0.006, 0.007), shade(hair, 0.88), compose(rel(0, -0.03, faceZ(0, -0.03) - 0.003), euler(), ONE)));
   }
   if (spec.glasses) {
@@ -224,7 +224,7 @@ function buildTorso(spec: CharacterSpec): THREE.BufferGeometry {
   // Trapézio / linha dos ombros
   parts.push(taperedLimb(v(-SHOULDER.x * w, SHOULDER.y - 0.01, 0), v(SHOULDER.x * w, SHOULDER.y - 0.01, 0), 0.052, 0.052, shirt, [1, 0.85]));
   // Pescoço afunilado
-  parts.push(taperedLimb(v(0, 0.445, 0.005), v(0, NECK_TOP_Y, 0.0), 0.044, 0.038, spec.skin));
+  parts.push(taperedLimb(v(0, 0.445, 0.005), v(0, NECK_TOP_Y, 0.0), 0.056, 0.047, spec.skin));
   // Gola da camisa / suéter
   parts.push(paint(new THREE.TorusGeometry(0.049, 0.012, 8, 18), shade(shirt, 0.88), compose(v(0, 0.455, 0.002), euler(Math.PI / 2 - 0.16), ONE)));
 

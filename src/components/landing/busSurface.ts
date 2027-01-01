@@ -6,7 +6,7 @@ import { BUS, type BusDims } from './busDims';
  *
  * Casca escultural contínua com cantos elípticos diferenciados (frente aerodinâmica, para-brisa inclinado,
  * abaulamento do nariz, cintura pronunciada, teto abaulado e traseira com leve afunilamento), combinada com
- * vidros panorâmicos rentes à lataria (vidro colado), frisos metálicos, caixas de roda alargadas,
+ * vidros panorâmicos rentes à lataria (vidro colado) com vidros de cabine à frente, frisos metálicos, caixas de roda alargadas,
  * conjunto óptico frontal/traseiro em múltiplos elementos, portas de bagageiro com rebaixos e aerofólio traseiro.
  */
 
@@ -249,6 +249,13 @@ function addRing(b: MeshBuilder, map: Map2, inner: UV[], outer: UV[], off: numbe
   for (let k = 0; k < n; k++) b.quad(ia[k], ia[(k + 1) % n], oa[(k + 1) % n], oa[k]);
 }
 
+/** Faixa aberta entre dois contornos com o mesmo número de pontos. */
+function addStrip(b: MeshBuilder, map: Map2, inner: UV[], outer: UV[], off: number, invert = false): void {
+  const ia = inner.map(([u, v]) => b.add(map(u, v), off, invert));
+  const oa = outer.map(([u, v]) => b.add(map(u, v), off, invert));
+  for (let k = 0; k < ia.length - 1; k++) b.quad(ia[k], ia[k + 1], oa[k + 1], oa[k]);
+}
+
 function addFrame(b: MeshBuilder, map: Map2, g: RR, margin: number, off: number, invert = false): void {
   const inner = rrPoints(g);
   addRing(b, map, inner, expandFrom(inner, [g.cu, g.cv], g.hu, g.hv, margin), off, invert);
@@ -287,23 +294,16 @@ function addRibbon(b: MeshBuilder, map: Map2, path: UV[], half: number, off: num
   for (let i = 0; i < ids.length - 1; i++) b.quad(ids[i][0], ids[i + 1][0], ids[i + 1][1], ids[i][1]);
 }
 
-function rectPath(u0: number, u1: number, v0: number, v1: number, step: number, openBottom = false): UV[] {
+function rectPath(u0: number, u1: number, v0: number, v1: number, step: number): UV[] {
   const pts: UV[] = [];
   const line = (a: UV, c: UV): void => {
     const n = Math.max(1, Math.ceil(Math.hypot(c[0] - a[0], c[1] - a[1]) / step));
     for (let k = 0; k < n; k++) pts.push([a[0] + ((c[0] - a[0]) * k) / n, a[1] + ((c[1] - a[1]) * k) / n]);
   };
-  if (openBottom) {
-    line([u0, v0], [u0, v1]);
-    line([u0, v1], [u1, v1]);
-    line([u1, v1], [u1, v0]);
-    pts.push([u1, v0]);
-  } else {
-    line([u0, v0], [u1, v0]);
-    line([u1, v0], [u1, v1]);
-    line([u1, v1], [u0, v1]);
-    line([u0, v1], [u0, v0]);
-  }
+  line([u0, v0], [u1, v0]);
+  line([u1, v0], [u1, v1]);
+  line([u1, v1], [u0, v1]);
+  line([u0, v1], [u0, v0]);
   return pts;
 }
 
@@ -313,6 +313,30 @@ function addReveal(b: MeshBuilder, map: Map2, path: UV[], closed: boolean): void
   const n = path.length;
   const last = closed ? n : n - 1;
   for (let k = 0; k < last; k++) b.quad(a[k], a[(k + 1) % n], c[(k + 1) % n], c[k]);
+}
+
+/** Fecha os cantos do recorte retangular da caixa de roda e aplica moldura arredondada por cima do pneu. */
+function addWheelArch(B: Record<PartName, MeshBuilder>, map: Map2, z: number): void {
+  const c: UV = [z, SHELL.wheelY];
+  const start = Math.atan2(SHELL.bottom - c[1], SHELL.archHalf); // o arco termina nos cantos inferiores do recorte
+  const corner = Math.atan2(SHELL.archTop - c[1], SHELL.archHalf);
+  const N = 36;
+  const angles = [...Array.from({ length: N + 1 }, (_, k) => start + (k / N) * (Math.PI - 2 * start)), corner, Math.PI - corner].sort((a, b) => a - b);
+  const circle = (r: number): UV[] => angles.map((a) => [c[0] + r * Math.cos(a), Math.max(SHELL.bottom, c[1] + r * Math.sin(a))]);
+  const cutEdge = angles.map((a): UV => {
+    const du = Math.cos(a);
+    const dv = Math.sin(a);
+    const tu = SHELL.archHalf / Math.max(1e-9, Math.abs(du));
+    const tv = (dv >= 0 ? SHELL.archTop - c[1] : c[1] - SHELL.bottom) / Math.max(1e-9, Math.abs(dv));
+    const t = Math.min(tu, tv);
+    return [c[0] + du * t, c[1] + dv * t];
+  });
+  const inner = circle(SHELL.archRadius);
+  addStrip(B.skin, map, inner, cutEdge, 0);
+  addStrip(B.liner, map, inner, cutEdge, -SHELL.wall, true);
+  addReveal(B.reveal, map, inner, false);
+  addStrip(B.rubber, map, inner, circle(SHELL.archRadius + 0.078), 0.014);
+  addStrip(B.chrome, map, inner, circle(SHELL.archRadius + 0.013), 0.018);
 }
 
 function stations(keys: number[], step: (mid: number) => number): number[] {
@@ -361,13 +385,17 @@ export type PartName =
   | 'tail'
   | 'sign'
   | 'white'
-  | 'black';
+  | 'black'
+  /** Acabamento interno das janelas (alumínio acetinado). */
+  | 'trim'
+  /** Placas de identificação da frota (textura própria, sem imitar placa oficial). */
+  | 'plate'
+  /** Revestimento em tecido da parte baixa da cabine. */
+  | 'fabric';
 
 export interface BodyParts {
   surface: BusSurface;
   geometries: Record<PartName, THREE.BufferGeometry>;
-  /** Âncora do braço superior dos retrovisores. */
-  mirrorAnchor: Sample;
 }
 
 /** Monta todas as geometrias da carroceria em um único passe determinístico. */
@@ -388,6 +416,9 @@ export function buildBodyParts(dims: BusDims): BodyParts {
     sign: new MeshBuilder(),
     white: new MeshBuilder(),
     black: new MeshBuilder(),
+    trim: new MeshBuilder(),
+    plate: new MeshBuilder(),
+    fabric: new MeshBuilder(),
   };
 
   const rzF = SHELL.rzFront;
@@ -400,6 +431,13 @@ export function buildBodyParts(dims: BusDims): BodyParts {
 
   const windows: Rect[] = dims.rowZs.map((z) => ({ u0: z - ww / 2, u1: z + ww / 2, v0: BUS.windowY0, v1: BUS.windowY1 }));
   const door: Rect = { u0: dims.doorZ - BUS.doorWidth / 2, u1: dims.doorZ + BUS.doorWidth / 2, v0: SHELL.doorY0, v1: SHELL.doorY1 };
+  // Vidros da cabine: fecham o trecho cego entre a frente e a 1ª fileira (dois do lado do motorista, um após a porta).
+  const rowStart = windows[0].u0;
+  const cabWindow = (u0: number, u1: number): Rect => ({ u0, u1, v0: BUS.windowY0, v1: BUS.windowY1 });
+  const sideWindows: Record<1 | -1, Rect[]> = {
+    1: [cabWindow(door.u1 + 0.18, rowStart - 0.16), ...windows],
+    [-1]: [cabWindow(frontZ + 0.95, frontZ + 1.7), cabWindow(frontZ + 1.8, rowStart - 0.16), ...windows],
+  };
   const arches: Rect[] = axles.map((z) => ({ u0: z - SHELL.archHalf, u1: z + SHELL.archHalf, v0: SHELL.bottom, v1: SHELL.archTop }));
 
   const sideMap = (s: 1 | -1): Map2 => (z, y) => S.at(s * hw, y, z);
@@ -412,19 +450,19 @@ export function buildBodyParts(dims: BusDims): BodyParts {
   const frontCut: Rect = { u0: -fg.hx, u1: fg.hx, v0: fg.y0, v1: fg.y1 };
   const rearCut: Rect = { u0: -rg.hx, u1: rg.hx, v0: rg.y0, v1: rg.y1 };
 
-  const sideKeysZ = [frontZ, frontZ + rzF, rearZ - rzR, rearZ, ...windows.flatMap((w) => [w.u0, w.u1]), ...arches.flatMap((a) => [a.u0, a.u1])];
+  const sideKeysZ = [frontZ, frontZ + rzF, rearZ - rzR, rearZ, ...arches.flatMap((a) => [a.u0, a.u1])];
   const sideKeysY = [SHELL.bottom, SHELL.doorY0, SHELL.archTop, 1.44, BUS.windowY0, BUS.windowY1, SHELL.doorY1, top - SHELL.ry, top];
-  const faces: Array<{ us: number[]; vs: number[]; map: Map2; cuts: Rect[]; reveals: Array<{ r: Rect; open?: boolean }> }> = [];
+  const faces: Array<{ us: number[]; vs: number[]; map: Map2; cuts: Rect[]; reveals: Rect[] }> = [];
   for (const s of [1, -1] as const) {
     const withDoor = s === 1;
-    const zs = stations([...sideKeysZ, ...(withDoor ? [door.u0, door.u1] : [])], sideStepZ);
-    const cuts = [...windows, ...arches, ...(withDoor ? [door] : [])];
+    const zs = stations([...sideKeysZ, ...sideWindows[s].flatMap((w) => [w.u0, w.u1]), ...(withDoor ? [door.u0, door.u1] : [])], sideStepZ);
+    const cuts = [...sideWindows[s], ...arches, ...(withDoor ? [door] : [])];
     faces.push({
       us: zs,
       vs: stations(sideKeysY, stepY),
       map: sideMap(s),
       cuts,
-      reveals: [...windows.map((r) => ({ r })), ...arches.map((r) => ({ r, open: true })), ...(withDoor ? [{ r: door }] : [])],
+      reveals: [...sideWindows[s], ...(withDoor ? [door] : [])],
     });
   }
   const xKeys = [-hw, -bandX, bandX, hw];
@@ -441,73 +479,64 @@ export function buildBodyParts(dims: BusDims): BodyParts {
     vs: stations([SHELL.bottom, fg.y0, fg.y1, top - SHELL.ry, top], (m) => (m > top - SHELL.ry ? 0.07 : 0.25)),
     map: frontMap,
     cuts: [frontCut],
-    reveals: [{ r: frontCut }],
+    reveals: [frontCut],
   });
   faces.push({
     us: stations([...xKeys, -rg.hx, rg.hx], stepX),
     vs: stations([SHELL.bottom, rg.y0, rg.y1, top - SHELL.ry, top], (m) => (m > top - SHELL.ry ? 0.07 : 0.25)),
     map: rearMap,
     cuts: [rearCut],
-    reveals: [{ r: rearCut }],
+    reveals: [rearCut],
   });
 
   for (const f of faces) {
     addGrid(B.skin, f.us, f.vs, f.map, f.cuts);
     addGrid(B.liner, f.us, f.vs, f.map, f.cuts, -SHELL.wall, true);
-    for (const rv of f.reveals) addReveal(B.reveal, f.map, rectPath(rv.r.u0, rv.r.u1, rv.r.v0, rv.r.v1, 0.2, rv.open), !rv.open);
+    for (const r of f.reveals) addReveal(B.reveal, f.map, rectPath(r.u0, r.u1, r.v0, r.v1, 0.2), true);
   }
 
   // ── laterais: vidros colados panorâmicos, frisos metálicos, caixas de roda e bagageiros ──────────────────────
-  const winZ0 = windows[0].u0 - 0.18;
   const winZ1 = windows[windows.length - 1].u1 + 0.18;
 
   for (const s of [1, -1] as const) {
     const map = sideMap(s);
+    const glazing = sideWindows[s];
+    const winZ0 = glazing[0].u0 - 0.1;
 
     // Friso metálico inferior e superior contínuo enquadrando a faixa de vidro colado
     addPlate(B.chrome, map, rr(winZ0, winZ1, BUS.windowY0 - 0.055, BUS.windowY0 - 0.03, 0.008), 0.005, false, 1);
     addPlate(B.chrome, map, rr(winZ0, winZ1, BUS.windowY1 + 0.03, BUS.windowY1 + 0.052, 0.008), 0.005, false, 1);
 
+    // Calha do teto: filete metálico que separa a lateral da cobertura, com sombra logo abaixo
+    const rail = rectPath(frontZ + 0.75, rearZ - 0.6, 2.86, 2.86, 0.2).filter((_, i, all) => i < all.length / 2);
+    addRibbon(B.chrome, map, rail, 0.011, 0.007);
+    addRibbon(B.black, map, rail.map(([u, v]): UV => [u, v - 0.026]), 0.009, 0.004);
+
     // Banda preta contínua atrás dos pilares + vidro rente à lataria com frita cerâmica
-    for (const w of windows) {
+    for (const w of glazing) {
       const g = rr(w.u0, w.u1, w.v0, w.v1, SHELL.windowRadius);
       // Frita cerâmica preta rente e moldura externa rente (efeito vidro colado)
       addFrame(B.black, map, g, 0.055, 0.003);
       addFrame(B.rubber, map, g, 0.032, -SHELL.wall + 0.004, true);
+      // Por dentro: moldura acetinada saliente no forro e guarnição de borracha junto ao vidro
+      addFrame(B.trim, map, g, 0.058, -SHELL.wall - 0.006, true);
+      addFrame(B.rubber, map, g, 0.014, -SHELL.wall - 0.009, true);
       // Vidro levemente recuado (-0.012 m) com borda escurecida
       addPlate(B.glass, map, { ...g, hu: g.hu + 0.014, hv: g.hv + 0.014, r: g.r + 0.01 }, -0.014);
     }
 
     // Pilares externos em vidro preto brilhante entre janelas (sensação de peça única contínua)
-    for (let i = 0; i < windows.length - 1; i++) {
-      const p0 = windows[i].u1 + 0.005;
-      const p1 = windows[i + 1].u0 - 0.005;
+    for (let i = 0; i < glazing.length - 1; i++) {
+      const p0 = glazing[i].u1 + 0.005;
+      const p1 = glazing[i + 1].u0 - 0.005;
       if (p1 > p0 + 0.01) {
         addPlate(B.black, map, rr(p0, p1, BUS.windowY0 - 0.028, BUS.windowY1 + 0.028, 0.005), 0.0035, false, 1);
       }
     }
 
-    // Caixas de roda: moldura alargada de borracha + arco cromado sutil
-    for (const z of axles) {
-      const c: UV = [z, SHELL.wheelY];
-      const inner: UV[] = [];
-      const outer: UV[] = [];
-      const N = 36;
-      for (let k = 0; k <= N; k++) {
-        const a = Math.PI * 0.04 - (k / N) * (Math.PI * 1.08);
-        const du = Math.cos(a);
-        const dv = Math.sin(a);
-        inner.push([c[0] + SHELL.archRadius * du, c[1] + SHELL.archRadius * dv]);
-        const tu = (SHELL.archHalf + 0.065) / Math.max(1e-9, Math.abs(du));
-        const tv = (SHELL.archTop + 0.055 - c[1]) / Math.max(1e-9, Math.abs(dv));
-        const t = Math.min(tu, tv);
-        outer.push([c[0] + du * t, c[1] + dv * t]);
-      }
-      const clampV = (p: UV): UV => [p[0], Math.max(SHELL.bottom + 0.004, p[1])];
-      addRing(B.rubber, map, inner.map(clampV), outer.map(clampV), 0.014);
-      const lip = inner.map(([u, v]): UV => [c[0] + (u - c[0]) * 1.02, c[1] + (v - c[1]) * 1.02]);
-      addRing(B.chrome, map, inner.map(clampV), lip.map(clampV), 0.018);
-    }
+    // Caixas de roda: o recorte da malha é retangular; os cantos são fechados com a própria pintura (e forro),
+    // deixando um arco limpo com moldura de borracha e filete cromado.
+    for (const z of axles) addWheelArch(B, map, z);
 
     // Portas dos bagageiros com junta em baixo-relevo, maçanetas embutidas e luzes de posição laterais
     const bayU0 = axles[0] + 0.82;
@@ -528,6 +557,19 @@ export function buildBodyParts(dims: BusDims): BodyParts {
       addPlate(B.black, map, rr(z - 0.055, z + 0.055, 0.455, 0.49, 0.01), 0.003, false, 1);
       addPlate(B.amber, map, rr(z - 0.042, z + 0.042, 0.462, 0.483, 0.007), 0.006, false, 1);
     }
+  }
+
+  // ── revestimento interno: tecido até o peitoril, corrimão de alumínio e painel traseiro ──────────────────────
+  {
+    const z0 = windows[0].u0 - 0.5;
+    const z1 = windows[windows.length - 1].u1 + 0.3;
+    for (const s of [1, -1] as const) {
+      const map = sideMap(s);
+      addGrid(B.fabric, stations([z0, z1], () => 0.6), [0.9, 1.22, 1.38, 1.5], map, [], -SHELL.wall - 0.01, true);
+      addGrid(B.trim, stations([z0, z1], () => 0.6), [1.5, 1.535], map, [], -SHELL.wall - 0.018, true);
+    }
+    addGrid(B.fabric, stations([-1, 1], () => 0.1), stations([0.5, 1.46], () => 0.1), rearMap, [], -SHELL.wall - 0.022, true);
+    addFrame(B.trim, rearMap, rr(-rg.hx, rg.hx, rg.y0, rg.y1, 0.14), 0.06, -SHELL.wall - 0.006, true);
   }
 
   // ── porta de embarque (lado +X): batente limpo, escada iluminada e vão livre para a câmera ──────────────────
@@ -551,32 +593,6 @@ export function buildBodyParts(dims: BusDims): BodyParts {
     addFrame(B.rubber, map, g, 0.035, -SHELL.wall + 0.004, true);
     addPlate(B.glass, map, { ...g, hu: g.hu + 0.015, hv: g.hv + 0.015, r: g.r + 0.01 }, -0.016, false, 4);
 
-    // Limpadores pantográficos articulados duplos
-    for (const s of [-1, 1]) {
-      addRibbon(
-        B.black,
-        map,
-        [
-          [s * 0.04, fg.y0 + 0.03],
-          [s * 0.36, fg.y0 + 0.28],
-          [s * 0.72, fg.y0 + 0.56],
-        ],
-        0.011,
-        -0.002,
-      );
-      addRibbon(
-        B.rubber,
-        map,
-        [
-          [s * 0.58, fg.y0 + 0.22],
-          [s * 0.72, fg.y0 + 0.56],
-          [s * 0.86, fg.y0 + 0.86],
-        ],
-        0.008,
-        -0.001,
-      );
-    }
-
     // Letreiro de destino LED integrado sob a testeira preta do teto
     addPlate(B.black, map, rr(-0.84, 0.84, 2.81, 3.04, 0.055), 0.004, false, 2);
     addPlate(B.sign, map, rr(-0.76, 0.76, 2.845, 3.005, 0.03), 0.008, false, 2);
@@ -588,42 +604,36 @@ export function buildBodyParts(dims: BusDims): BodyParts {
       addPlate(B.amber, map, rr(i * 0.32 - 0.042, i * 0.32 + 0.042, 3.102, 3.128, 0.008), 0.006, false, 1);
     }
 
-    // Barra cromada horizontal no nariz + Emblema Rota Certa em destaque discreto
-    addPlate(B.chrome, map, rr(-0.56, 0.56, 1.32, 1.355, 0.014), 0.006, false, 2);
-    addPlate(B.black, map, rr(-0.11, 0.11, 1.245, 1.42, 0.075), 0.008, false, 2);
-    addPlate(B.chrome, map, rr(-0.092, 0.092, 1.262, 1.402, 0.062), 0.011, false, 2);
-    addPlate(B.amber, map, rr(-0.05, 0.05, 1.298, 1.368, 0.035), 0.014, false, 2);
+    // Barra cromada horizontal no nariz, sob o logotipo
+    addPlate(B.chrome, map, rr(-0.5, 0.5, 1.2, 1.224, 0.01), 0.006, false, 2);
+    addPlate(B.amber, map, rr(-0.09, 0.09, 1.206, 1.218, 0.005), 0.009, false, 1);
 
-    // Conjunto óptico dianteiro multi-elemento (projetores duplos + guia de LED DRL + seta âmbar + neblina)
+    // Conjunto óptico horizontal: máscara fumê, três módulos de LED, lâmina DRL e seta âmbar
     for (const s of [-1, 1]) {
       const m: Map2 = (u, v) => map(s * u, v);
-      // Moldura escurecida recortada
-      addPlate(B.black, m, rr(0.54, 1.13, 0.84, 1.16, 0.085), 0.004, false, 2);
-      // Lente fumê cristalina externa
-      addPlate(B.lens, m, rr(0.565, 1.105, 0.865, 1.135, 0.07), 0.009, false, 3);
-      // Projetores circulares duplos (alto e baixo) com aro cromado e núcleo LED
-      for (const px of [0.7, 0.91]) {
-        addPlate(B.chrome, m, rr(px - 0.075, px + 0.075, 0.935, 1.085, 0.075), 0.012, false, 2);
-        addPlate(B.black, m, rr(px - 0.058, px + 0.058, 0.952, 1.068, 0.058), 0.014, false, 2);
-        addPlate(B.drl, m, rr(px - 0.038, px + 0.038, 0.972, 1.048, 0.038), 0.017, false, 2);
+      addPlate(B.black, m, rr(0.5, 1.15, 0.9, 1.12, 0.07), 0.004, false, 2);
+      addPlate(B.lens, m, rr(0.52, 1.13, 0.915, 1.105, 0.055), 0.008, false, 3);
+      for (const px of [0.62, 0.74, 0.86]) {
+        addPlate(B.chrome, m, rr(px - 0.05, px + 0.05, 0.95, 1.035, 0.016), 0.011, false, 1);
+        addPlate(B.drl, m, rr(px - 0.036, px + 0.036, 0.966, 1.019, 0.01), 0.014, false, 1);
       }
-      // Assinatura DRL em barra contínua superior/lateral
-      addPlate(B.drl, m, rr(0.59, 1.08, 1.092, 1.118, 0.012), 0.014, false, 1);
-      addPlate(B.drl, m, rr(1.045, 1.08, 0.93, 1.118, 0.012), 0.014, false, 1);
-      // Seta direcional âmbar inferior
-      addPlate(B.amber, m, rr(0.6, 1.02, 0.885, 0.912, 0.012), 0.014, false, 1);
+      addPlate(B.amber, m, rr(0.96, 1.085, 0.958, 1.026, 0.02), 0.012, false, 1);
+      addPlate(B.drl, m, rr(0.54, 1.11, 1.064, 1.084, 0.008), 0.014, false, 1);
 
-      // Faróis de neblina no para-choque em nicho escurecido com anel cromado
-      addPlate(B.black, m, rr(0.68, 0.99, 0.5, 0.66, 0.055), 0.004, false, 2);
-      addPlate(B.chrome, m, rr(0.75, 0.92, 0.525, 0.635, 0.055), 0.007, false, 2);
-      addPlate(B.drl, m, rr(0.775, 0.895, 0.545, 0.615, 0.035), 0.01, false, 2);
+      // Faróis de neblina no para-choque
+      addPlate(B.black, m, rr(0.68, 1.0, 0.53, 0.63, 0.04), 0.004, false, 2);
+      addPlate(B.chrome, m, rr(0.76, 0.93, 0.552, 0.61, 0.025), 0.007, false, 1);
+      addPlate(B.drl, m, rr(0.775, 0.915, 0.566, 0.596, 0.014), 0.01, false, 1);
     }
 
-    // Grade frontal trapezoidal inferior com 5 lâminas cromadas e lábio inferior do para-choque
-    addPlate(B.black, map, rr(-0.48, 0.48, 0.56, 0.88, 0.065), 0.004, false, 2);
-    for (let i = 0; i < 5; i++) {
-      addPlate(B.chrome, map, rr(-0.43, 0.43, 0.595 + i * 0.058, 0.61 + i * 0.058, 0.007), 0.008, false, 1);
+    // Grade frontal inferior com 4 lâminas acetinadas
+    addPlate(B.black, map, rr(-0.46, 0.46, 0.6, 0.86, 0.06), 0.004, false, 2);
+    for (let i = 0; i < 4; i++) {
+      addPlate(B.chrome, map, rr(-0.41, 0.41, 0.64 + i * 0.056, 0.652 + i * 0.056, 0.005), 0.008, false, 1);
     }
+    // Placa de identificação da frota (u espelhado: visto de frente, +X fica à esquerda)
+    addPlate(B.plate, (u, v) => map(-u, v), rr(-0.2, 0.2, 0.488, 0.585, 0.012), 0.012, false, 2);
+
     // Splitter inferior escovado
     addPlate(B.chrome, map, rr(-0.62, 0.62, 0.435, 0.475, 0.016), 0.007, false, 2);
   }
@@ -661,7 +671,7 @@ export function buildBodyParts(dims: BusDims): BodyParts {
       addPlate(B.chrome, map, rr(-0.41, 0.41, 0.915 + i * 0.056, 0.933 + i * 0.056, 0.007), 0.008, false, 1);
     }
     addPlate(B.black, map, rr(-0.23, 0.23, 0.58, 0.75, 0.025), 0.004, false, 1);
-    addPlate(B.white, map, rr(-0.2, 0.2, 0.605, 0.725, 0.015), 0.007, false, 1);
+    addPlate(B.plate, map, rr(-0.2, 0.2, 0.617, 0.714, 0.012), 0.009, false, 2);
     addPlate(B.chrome, map, rr(-0.085, 0.085, 1.31, 1.46, 0.075), 0.006, false, 2);
     addPlate(B.amber, map, rr(-0.045, 0.045, 1.345, 1.425, 0.04), 0.009, false, 2);
   }
@@ -673,5 +683,5 @@ export function buildBodyParts(dims: BusDims): BodyParts {
   }
 
   const geometries = Object.fromEntries((Object.keys(B) as PartName[]).map((k) => [k, B[k].build()])) as Record<PartName, THREE.BufferGeometry>;
-  return { surface: S, geometries, mirrorAnchor: S.at(hw, 2.28, frontZ + 0.52) };
+  return { surface: S, geometries };
 }

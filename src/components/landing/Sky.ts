@@ -14,7 +14,10 @@ const C_NIGHT = {
   glow: new THREE.Color('#7a5348'),
 };
 
-/** Cúpula de céu atmosférica com gradiente crepuscular, espalhamento no horizonte e nuvens sutis. */
+/**
+ * Cúpula de céu atmosférica com gradiente crepuscular, espalhamento no horizonte, nuvens sutis,
+ * estrelas e um perfil de cidade distante (tudo no próprio shader, sem geometria extra).
+ */
 export function createSky() {
   const uniforms = {
     uHorizon: { value: new THREE.Color() },
@@ -22,6 +25,7 @@ export function createSky() {
     uZenith: { value: new THREE.Color() },
     uGlow: { value: new THREE.Color() },
     uGlowAmount: { value: 0.34 },
+    uNight: { value: 0 },
   };
   const fog = new THREE.Color();
   const geometry = new THREE.SphereGeometry(180, 32, 20);
@@ -33,7 +37,7 @@ export function createSky() {
     vertexShader: `varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
       varying vec3 vDir;
-      uniform vec3 uHorizon; uniform vec3 uMid; uniform vec3 uZenith; uniform vec3 uGlow; uniform float uGlowAmount;
+      uniform vec3 uHorizon; uniform vec3 uMid; uniform vec3 uZenith; uniform vec3 uGlow; uniform float uGlowAmount; uniform float uNight;
 
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -65,6 +69,29 @@ export function createSky() {
           c = mix(c, mix(uMid, uGlow, 0.45), cloud);
         }
 
+        float az = atan(vDir.x, -vDir.z);
+
+        // Estrelas no alto do céu, mais visíveis conforme escurece
+        if (vDir.y > 0.2) {
+          vec2 sv = vec2(az * 80.0, vDir.y * 120.0);
+          vec2 cell = floor(sv);
+          float star = step(0.982, hash(cell)) * (1.0 - smoothstep(0.1, 0.34, length(fract(sv) - 0.5)));
+          c += vec3(0.7, 0.8, 1.0) * star * (0.25 + 0.75 * uNight) * smoothstep(0.2, 0.45, vDir.y);
+        }
+
+        // Cidade distante: perfil de prédios em duas alturas, com poucas janelas acesas
+        float block = floor(az * 34.0);
+        float roof = 0.018 + 0.05 * hash(vec2(block, 3.0)) * (0.45 + hash(vec2(floor(az * 9.0), 5.0)));
+        float aa = max(fwidth(vDir.y), 0.0008);
+        float city = 1.0 - smoothstep(roof - aa, roof + aa, vDir.y);
+        if (city > 0.0) {
+          vec3 haze = mix(mix(uMid, uZenith, 0.45), uHorizon, 0.16 + 0.3 * (1.0 - smoothstep(0.0, 0.05, vDir.y)));
+          vec2 wv = vec2(az * 520.0, vDir.y * 330.0);
+          float lit = step(0.9, hash(floor(wv))) * step(0.25, fract(wv.x)) * step(0.3, fract(wv.y));
+          haze += vec3(0.55, 0.36, 0.16) * lit * (0.25 + 0.55 * uNight) * step(vDir.y, roof - 0.006);
+          c = mix(c, haze, city);
+        }
+
         if (vDir.y < 0.0) c = uHorizon * 0.45;
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
@@ -85,6 +112,7 @@ export function createSky() {
       uniforms.uZenith.value.copy(C_DUSK.zenith).lerp(C_NIGHT.zenith, darkness);
       uniforms.uGlow.value.copy(C_DUSK.glow).lerp(C_NIGHT.glow, darkness);
       uniforms.uGlowAmount.value = 0.34 * (1 - 0.72 * darkness);
+      uniforms.uNight.value = darkness;
       fog.copy(uniforms.uHorizon.value).lerp(uniforms.uMid.value, 0.72);
     },
     dispose(): void {

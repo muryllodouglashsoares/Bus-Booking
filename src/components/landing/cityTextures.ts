@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { COMPANY } from '../../config';
-import { rng } from './cityGen';
+import { FACADE_STYLES, SHOP_ATLAS, rng } from './cityGen';
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
   const c = document.createElement('canvas');
@@ -31,7 +31,7 @@ const LIT = ['#ffe2b8', '#fff0d4', '#ffd093', '#cce7ff', '#ffe6bf'];
 export function createFacadeTextures(): Array<{ map: THREE.CanvasTexture; emissive: THREE.CanvasTexture }> {
   const S = 512;
   const cell = S / 4;
-  return [0, 1, 2].map((style) => {
+  return FACADE_STYLES.map((_, style) => {
     const [c, ctx] = canvas(S, S);
     const [e, ectx] = canvas(S, S);
     ctx.fillStyle = '#ffffff';
@@ -54,6 +54,18 @@ export function createFacadeTextures(): Array<{ map: THREE.CanvasTexture; emissi
           [wx, wy, ww, wh] = [x + 4, y + 8, cell - 8, cell - 22];
           ctx.fillStyle = 'rgba(0,0,0,0.22)';
           ctx.fillRect(x, y + cell - 14, cell, 14);
+        } else if (style === 3) {
+          // Tijolo aparente: fiadas com juntas e janelas com peitoril claro
+          ctx.fillStyle = 'rgba(0,0,0,0.16)';
+          for (let by = y; by < y + cell; by += 8) {
+            ctx.fillRect(x, by, cell, 1.5);
+            const shift = (Math.floor(by / 8) % 2) * 9;
+            for (let bx = x + shift; bx < x + cell; bx += 18) ctx.fillRect(bx, by, 1.5, 8);
+          }
+          [wx, wy, ww, wh] = [x + cell * 0.22, y + cell * 0.18, cell * 0.56, cell * 0.58];
+          ctx.fillStyle = 'rgba(236,228,214,0.85)';
+          ctx.fillRect(wx - 4, wy - 7, ww + 8, 5);
+          ctx.fillRect(wx - 6, wy + wh + 1, ww + 12, 6);
         } else if (style === 1) {
           // Residencial contemporâneo com esquadria escura e laje marcada
           [wx, wy, ww, wh] = [x + cell * 0.16, y + cell * 0.18, cell * 0.68, cell * 0.56];
@@ -230,5 +242,125 @@ export function createShelterTotemTexture(): THREE.CanvasTexture {
     ctx.fillStyle = 'rgba(255,255,255,0.65)';
     ctx.fillRect(56, y - 3, 66, 6);
   }
+  return tex(c, false);
+}
+
+interface Shop {
+  name: string;
+  sign: string;
+  ink: string;
+  wall: string;
+  goods: readonly string[];
+  layout: 'shelves' | 'tables' | 'crates' | 'racks';
+}
+
+const SHOPS: readonly Shop[] = [
+  { name: 'PADARIA', sign: '#6d2f22', ink: '#ffe3b0', wall: '#f3cd8e', goods: ['#b9732f', '#d99a4a', '#8f5524'], layout: 'shelves' },
+  { name: 'FARMÁCIA', sign: '#14603f', ink: '#eafff3', wall: '#e6f1ee', goods: ['#4aa3d8', '#e9f4ff', '#d8566a'], layout: 'shelves' },
+  { name: 'MERCADO', sign: '#1d4488', ink: '#ffffff', wall: '#f4dfb4', goods: ['#d9482f', '#f2a900', '#5a9a3c'], layout: 'crates' },
+  { name: 'CAFÉ', sign: '#2a211d', ink: '#f2c56b', wall: '#e0a86a', goods: ['#4a2d1c', '#7a4a2a', '#f4e6cf'], layout: 'tables' },
+  { name: 'LIVRARIA', sign: '#3c2a5c', ink: '#f1e8ff', wall: '#ecd2a2', goods: ['#a4483a', '#2f5d7c', '#c99a2e'], layout: 'shelves' },
+  { name: 'ÓTICA', sign: '#e9eef4', ink: '#15294a', wall: '#dbe7f2', goods: ['#1c2733', '#8a96a6', '#2f5d7c'], layout: 'racks' },
+  { name: 'FLORICULTURA', sign: '#3f6b46', ink: '#fdf6e4', wall: '#f1d9b8', goods: ['#e0657e', '#f4c542', '#5e9b52'], layout: 'crates' },
+  { name: 'LANCHONETE', sign: '#a5321f', ink: '#ffe9bd', wall: '#f6c985', goods: ['#f4e1c1', '#c2452d', '#3b2a22'], layout: 'tables' },
+];
+
+function drawGoods(ctx: CanvasRenderingContext2D, shop: Shop, r: () => number, x: number, y: number, w: number, h: number): void {
+  const pick = (): string => shop.goods[Math.floor(r() * shop.goods.length)];
+  if (shop.layout === 'shelves' || shop.layout === 'racks') {
+    for (let row = 0; row < 3; row++) {
+      const sy = y + h * (0.3 + row * 0.24);
+      ctx.fillStyle = 'rgba(60,40,24,0.55)';
+      ctx.fillRect(x, sy, w, 4);
+      for (let gx = x + 4; gx < x + w - 10; ) {
+        const gw = shop.layout === 'racks' ? 20 : 5 + r() * 12;
+        const gh = shop.layout === 'racks' ? 7 : 10 + r() * 18;
+        ctx.fillStyle = pick();
+        ctx.fillRect(gx, sy - gh, gw, gh);
+        gx += gw + (shop.layout === 'racks' ? 10 : 2);
+      }
+    }
+  } else if (shop.layout === 'crates') {
+    for (let row = 0; row < 3; row++) {
+      const sy = y + h * (0.46 + row * 0.2);
+      for (let gx = x + 8; gx < x + w - 8; gx += 11) {
+        ctx.fillStyle = pick();
+        ctx.beginPath();
+        ctx.arc(gx + r() * 3, sy - r() * 10, 4 + r() * 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#7a5230';
+      ctx.fillRect(x + 2, sy, w - 4, 11);
+    }
+  } else {
+    // mesas, cadeiras e luminárias pendentes
+    for (let gx = x + 30; gx < x + w - 20; gx += 58) {
+      ctx.fillStyle = 'rgba(40,26,18,0.8)';
+      ctx.fillRect(gx - 18, y + h * 0.66, 36, 5);
+      ctx.fillRect(gx - 2, y + h * 0.66, 4, h * 0.3);
+      ctx.fillRect(gx - 28, y + h * 0.56, 5, h * 0.4);
+      ctx.fillRect(gx + 23, y + h * 0.56, 5, h * 0.4);
+      ctx.fillRect(gx - 1, y, 2, h * 0.22);
+      ctx.fillStyle = shop.goods[2];
+      ctx.beginPath();
+      ctx.arc(gx, y + h * 0.25, 9, Math.PI, 0);
+      ctx.fill();
+    }
+  }
+}
+
+/**
+ * Atlas com as vitrines do térreo: letreiro, interior iluminado com mercadorias, caixilhos e porta.
+ * Os nomes são genéricos (sem marcas reais).
+ */
+export function createShopTexture(): THREE.CanvasTexture {
+  const CW = 384;
+  const CH = 256;
+  const [c, ctx] = canvas(CW * SHOP_ATLAS.cols, CH * SHOP_ATLAS.rows);
+  const r = rng(515);
+  SHOPS.forEach((shop, i) => {
+    const x = (i % SHOP_ATLAS.cols) * CW;
+    const y = Math.floor(i / SHOP_ATLAS.cols) * CH;
+    ctx.fillStyle = '#141b24';
+    ctx.fillRect(x, y, CW, CH);
+    // letreiro
+    ctx.fillStyle = shop.sign;
+    ctx.fillRect(x + 8, y + 8, CW - 16, 46);
+    ctx.fillStyle = shop.ink;
+    ctx.font = '700 30px system-ui, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(shop.name, x + CW / 2, y + 32);
+    // interior iluminado
+    const [ix, iy, iw, ih] = [x + 14, y + 66, CW - 28, CH - 90];
+    const light = ctx.createLinearGradient(0, iy, 0, iy + ih);
+    light.addColorStop(0, '#fff3da');
+    light.addColorStop(0.18, shop.wall);
+    light.addColorStop(1, '#4a3526');
+    ctx.fillStyle = light;
+    ctx.fillRect(ix, iy, iw, ih);
+    const doorW = 76;
+    const doorX = i % 2 === 0 ? ix + iw - doorW : ix;
+    const stockX = i % 2 === 0 ? ix : ix + doorW;
+    drawGoods(ctx, shop, r, stockX + 6, iy + 6, iw - doorW - 12, ih - 6);
+    // caixilhos, porta e puxador
+    ctx.fillStyle = '#10161e';
+    for (let k = 0; k <= 3; k++) ctx.fillRect(stockX + (k * (iw - doorW)) / 3 - 2, iy, 4, ih);
+    ctx.fillRect(doorX - 3, iy, 6, ih);
+    ctx.fillRect(doorX + doorW - 3, iy, 6, ih);
+    ctx.fillRect(doorX, iy + 26, doorW, 4);
+    ctx.fillStyle = '#d9e2ec';
+    ctx.fillRect(doorX + (i % 2 === 0 ? 10 : doorW - 14), iy + ih * 0.52, 4, 34);
+    // reflexo diagonal no vidro e rodapé de pedra
+    ctx.fillStyle = 'rgba(190,215,255,0.09)';
+    ctx.beginPath();
+    ctx.moveTo(ix + iw * 0.18, iy);
+    ctx.lineTo(ix + iw * 0.34, iy);
+    ctx.lineTo(ix + iw * 0.14, iy + ih);
+    ctx.lineTo(ix - 2, iy + ih);
+    ctx.fill();
+    ctx.fillStyle = '#39434f';
+    ctx.fillRect(x + 8, y + CH - 22, CW - 16, 16);
+  });
   return tex(c, false);
 }
