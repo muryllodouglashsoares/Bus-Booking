@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 /**
- * Ambiente de reflexos procedural (céu de fim de tarde, asfalto escuro e algumas "softboxes" que fazem o papel
- * de postes e janelas acesas). Gerado uma única vez com PMREM; dá brilho à pintura, ao cromado e aos vidros
- * sem baixar nenhum HDR.
+ * Ambiente de reflexos procedural em hora azul (PMREM):
+ * domo azul-índigo equilibrado com faixa estreita quente no horizonte e painéis luminosos suaves que simulam
+ * céu aberto, iluminação arquitetônica e postes urbanos sem gerar manchas marrons na pintura.
  */
 export function createCityEnvironment(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
   const scene = new THREE.Scene();
@@ -11,15 +11,20 @@ export function createCityEnvironment(renderer: THREE.WebGLRenderer): THREE.WebG
 
   const dome = new THREE.SphereGeometry(50, 32, 16);
   const colors: number[] = [];
-  const zenith = new THREE.Color('#141a46');
-  const horizon = new THREE.Color('#c9785f');
-  const ground = new THREE.Color('#120f1e');
+  const zenith = new THREE.Color('#0c1738');
+  const midSky = new THREE.Color('#2b3b6e');
+  const horizon = new THREE.Color('#b66e56');
+  const ground = new THREE.Color('#0b0e18');
   const c = new THREE.Color();
   const pos = dome.getAttribute('position');
   for (let i = 0; i < pos.count; i++) {
     const y = pos.getY(i) / 50;
-    if (y >= 0) c.copy(horizon).lerp(zenith, Math.pow(Math.min(1, y * 1.6), 0.7));
-    else c.copy(horizon).multiplyScalar(0.25).lerp(ground, Math.min(1, -y * 3));
+    if (y >= 0) {
+      c.copy(horizon).lerp(midSky, Math.min(1, y * 4.2));
+      c.lerp(zenith, Math.pow(Math.min(1, y * 1.4), 0.75));
+    } else {
+      c.copy(horizon).multiplyScalar(0.18).lerp(ground, Math.min(1, -y * 4));
+    }
     colors.push(c.r, c.g, c.b);
   }
   dome.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -37,14 +42,24 @@ export function createCityEnvironment(renderer: THREE.WebGLRenderer): THREE.WebG
     scene.add(m);
     owned.push(geo, mat);
   };
-  panel(34, 12, [18, 30, -22], '#dfe6ff', 5); // luz principal, alta e à frente
-  panel(4, 26, [-32, 12, 18], '#ffc27a', 3.2); // contraluz quente, de poste
-  panel(4, 22, [30, 8, 24], '#a9b8ff', 2.4);
-  panel(30, 30, [0, 46, 0], '#8f9ee0', 0.9); // céu
-  for (const [x, z] of [[-34, -10], [34, -22], [-12, 40], [20, 38]] as const) panel(2.4, 1.6, [x, 5, z], '#ffd9a0', 4);
+
+  // Softboxes principais de estúdio urbano para reflexos limpos na carroceria e nos vidros
+  panel(38, 10, [16, 32, -24], '#dce8ff', 4.2);
+  panel(34, 8, [-18, 28, -16], '#b8d0ff', 2.2);
+  panel(32, 32, [0, 46, 0], '#6f85c9', 1.1);
+  panel(3, 24, [-32, 10, 14], '#ffd099', 2.6);
+  panel(3, 20, [30, 9, 20], '#9db6ff', 2.1);
+  for (const [x, z] of [
+    [-34, -12],
+    [34, -20],
+    [-14, 38],
+    [22, 36],
+  ] as const) {
+    panel(2.2, 1.4, [x, 5.5, z], '#ffe0b3', 3.4);
+  }
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const target = pmrem.fromScene(scene, 0.03);
+  const target = pmrem.fromScene(scene, 0.032);
   pmrem.dispose();
   owned.forEach((o) => o.dispose());
   return target;
