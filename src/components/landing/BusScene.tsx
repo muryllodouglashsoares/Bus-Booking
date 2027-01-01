@@ -12,6 +12,7 @@ import type { LoadTracker } from './loadProgress';
 import { nextPaint, prepareScene } from './prepareScene';
 import { createSky } from './Sky';
 import type { Subscribe } from './useScrollProgress';
+import { watchContextLoss } from './webgl';
 
 const GlbBus = lazy(() => import('./GlbBus'));
 const GLB_URL = import.meta.env.VITE_BUS_GLB_URL;
@@ -66,6 +67,16 @@ function Preparer({ tracker, onPrepared }: { tracker: LoadTracker; onPrepared: (
     };
   }, [gl, scene, camera, tracker, onPrepared]);
 
+  return null;
+}
+
+/**
+ * Vive dentro da árvore do canvas de propósito: o R3F desmonta essa árvore (removendo o ouvinte) antes de forçar a
+ * perda do contexto. Assim, descartar a cena longe da jornada não é confundido com uma falha do WebGL.
+ */
+function ContextGuard({ onLost }: { onLost: () => void }) {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => watchContextLoss(gl.domElement, onLost), [gl, onLost]);
   return null;
 }
 
@@ -158,13 +169,16 @@ function Stage({
     fog.color.copy(sky.fog);
     cityApi.current?.update(reducedMotion ? 0 : travelAt(smoothed.current), pose.darkness);
 
-    scene.environmentIntensity = (profile.tier === 'low' ? 0.8 : 1.0) * (1 - 0.42 * pose.darkness);
-    if (hemi.current) hemi.current.intensity = (compact ? 0.72 : 0.56) + pose.cabin * (compact ? 0.4 : 0.2);
+    scene.environmentIntensity = (profile.tier === 'low' ? 0.8 + 0.3 * pose.cabin : 1.0) * (1 - 0.42 * pose.darkness);
+    // sem a luz de cabine (celular e perfil "low"), o preenchimento precisa compensar dentro do ônibus
+    const cabinFill = compact ? 0.44 : profile.tier === 'low' ? 0.4 : 0.14;
+    if (hemi.current) hemi.current.intensity = (compact ? 0.72 : 0.56) + pose.cabin * cabinFill;
     if (moon.current) moon.current.intensity = 1.65 * (1 - 0.48 * pose.darkness);
     if (warm.current) warm.current.intensity = 0.7 * (1 - 0.35 * pose.darkness);
     if (cabinLight.current) {
-      cabinLight.current.intensity = pose.cabin * 10.5;
-      cabinLight.current.position.set(pose.position[0], pose.position[1] + 0.28, pose.position[2]);
+      cabinLight.current.intensity = pose.cabin * 7;
+      // na altura dos olhos: mais alta, a luz estoura o forro do teto
+      cabinLight.current.position.set(pose.position[0], pose.position[1] + 0.06, pose.position[2]);
     }
   });
 
@@ -231,13 +245,8 @@ export default function BusScene({ layout, progressRef, subscribe, compact, redu
         toneMappingExposure: 1.08,
       }}
       camera={{ fov: DEFAULT_FOV, near: 0.08, far: 220, position: [...start.position] }}
-      onCreated={({ gl }) => {
-        gl.domElement.addEventListener('webglcontextlost', (e) => {
-          e.preventDefault();
-          onContextLost();
-        });
-      }}
     >
+      <ContextGuard onLost={onContextLost} />
       <Stage
         layout={layout}
         dims={dims}

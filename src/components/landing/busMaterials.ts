@@ -8,6 +8,8 @@ const C_TAIL_OFF = new THREE.Color('#4a0d10');
 const C_TAIL_ON = new THREE.Color('#ff2b24');
 const C_LAMP_OFF = new THREE.Color('#3b3326');
 const C_LAMP_ON = new THREE.Color('#ffe7b8');
+const C_STRIP_OFF = new THREE.Color('#55606c');
+const C_STRIP_ON = new THREE.Color('#ffe7c2');
 
 export function createGlowTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -221,15 +223,79 @@ function createSignTexture(): THREE.CanvasTexture {
   return texture;
 }
 
+/** Placa de frota "Rota Certa · RC-01" (identidade própria; não reproduz placa oficial). */
+function createPlateTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#e9eef4';
+    ctx.fillRect(0, 0, 256, 64);
+    ctx.fillStyle = '#15294a';
+    ctx.fillRect(0, 0, 256, 17);
+    ctx.fillStyle = '#f2a900';
+    ctx.fillRect(0, 17, 256, 3);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#e9eef4';
+    ctx.font = '700 12px system-ui, sans-serif';
+    ctx.fillText(COMPANY.name.toUpperCase(), 128, 9);
+    ctx.fillStyle = '#15294a';
+    ctx.font = '700 34px system-ui, sans-serif';
+    ctx.fillText('RC · 01', 128, 43);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
+
+/**
+ * Vidro fumê: transparente de frente e mais reflexivo em ângulo rasante, só pelo lado de fora
+ * (por dentro continua limpo, para a cidade aparecer na travessia).
+ */
+function createGlass(): THREE.MeshPhysicalMaterial {
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: '#12304a',
+    roughness: 0.03,
+    metalness: 0.04,
+    transparent: true,
+    opacity: 0.27,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    envMapIntensity: 1.6,
+    clearcoat: 1,
+    clearcoatRoughness: 0.02,
+    reflectivity: 0.9,
+  });
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `if (gl_FrontFacing) {
+  float ndv = saturate(dot(normal, normalize(vViewPosition)));
+  float fresnel = pow(1.0 - ndv, 3.0);
+  // reflexo do céu: mais claro no alto do vidro, como o horizonte refletido
+  float horizon = saturate(reflect(-normalize(vViewPosition), normal).y * 1.4 + 0.35);
+  outgoingLight += mix(vec3(0.05, 0.035, 0.03), vec3(0.11, 0.17, 0.27), horizon) * (0.35 + fresnel);
+  diffuseColor.a = saturate(diffuseColor.a + fresnel * 0.55);
+}
+#include <opaque_fragment>`,
+    );
+  };
+  mat.customProgramCacheKey = () => 'bus-glass-v1';
+  return mat;
+}
+
 /** Pintura automotiva metálica bicolor Rota Certa com verniz (clearcoat) e faixas integradas. */
 function createPaint(dims: BusDims): THREE.MeshPhysicalMaterial {
   const mat = new THREE.MeshPhysicalMaterial({
     color: '#ffffff',
-    roughness: 0.22,
+    roughness: 0.2,
     metalness: 0.34,
     clearcoat: 1,
-    clearcoatRoughness: 0.045,
-    envMapIntensity: 1.05,
+    clearcoatRoughness: 0.035,
+    envMapIntensity: 1.18,
   });
   const uniforms = {
     uPearl: { value: new THREE.Color('#eaeff5') },
@@ -284,12 +350,14 @@ uniform vec3 uPearl; uniform vec3 uBlue; uniform vec3 uDeep; uniform vec3 uAccen
 
   // Para-choques integrados em grafite automotivo fosco-acetinado
   float bump = (1.0 - smoothstep(0.82, 0.92, y)) * ((1.0 - smoothstep(uZ.x + 0.14, uZ.x + 0.65, z)) + smoothstep(uZ.y - 0.65, uZ.y - 0.14, z));
-  c = mix(c, vec3(0.055, 0.072, 0.095), clamp(bump, 0.0, 1.0));
+  // Saia inferior em grafite, separando a pintura do chassi
+  float rocker = 1.0 - smoothstep(0.515, 0.53, y);
+  c = mix(c, vec3(0.055, 0.072, 0.095), clamp(bump + rocker, 0.0, 1.0));
   diffuseColor.rgb = c;
 }`,
       );
   };
-  mat.customProgramCacheKey = () => 'bus-paint-v2';
+  mat.customProgramCacheKey = () => 'bus-paint-v3';
   return mat;
 }
 
@@ -300,10 +368,13 @@ export interface BusMaterials {
   rackLed: THREE.MeshBasicMaterial;
   liner: THREE.MeshStandardMaterial;
   seat: THREE.MeshStandardMaterial;
+  curtain: THREE.MeshStandardMaterial;
   paint: THREE.MeshPhysicalMaterial;
   metal: THREE.MeshStandardMaterial;
   tire: THREE.MeshStandardMaterial;
   dark: THREE.MeshStandardMaterial;
+  /** Interior da caixa de roda: só a face voltada para o pneu (não vira um degrau dentro da cabine). */
+  wheelWell: THREE.MeshStandardMaterial;
   plastic: THREE.MeshStandardMaterial;
   aisleFloor: THREE.MeshStandardMaterial;
   dashCluster: THREE.MeshBasicMaterial;
@@ -326,6 +397,7 @@ export function createBusMaterials(dims: BusDims): BusMaterials {
   const dashTex = createDashClusterTexture();
   const wordmarkTex = createWordmarkTexture();
   const contactTex = createContactShadowTexture();
+  const plateTex = createPlateTexture();
 
   const paint = createPaint(dims);
   const tail = new THREE.MeshBasicMaterial({ color: C_TAIL_OFF, toneMapped: false });
@@ -333,7 +405,7 @@ export function createBusMaterials(dims: BusDims): BusMaterials {
   const rackLed = new THREE.MeshBasicMaterial({ color: '#4a5560' });
   const drl = new THREE.MeshBasicMaterial({ color: '#f4faff', toneMapped: false });
   const liner = new THREE.MeshStandardMaterial({
-    color: '#d8e0e6',
+    color: '#ced5dc',
     roughness: 0.78,
     metalness: 0.04,
     emissive: new THREE.Color('#ffe2b8'),
@@ -344,13 +416,15 @@ export function createBusMaterials(dims: BusDims): BusMaterials {
     roughness: 0.76,
     metalness: 0.04,
     bumpMap: weave,
-    bumpScale: 0.35,
+    bumpScale: 0.3,
     emissive: new THREE.Color('#ffd9a0'),
     emissiveIntensity: 0.015,
   });
+  const curtain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
   const metal = new THREE.MeshStandardMaterial({ color: '#d5dde5', metalness: 0.94, roughness: 0.16, envMapIntensity: 1.35, side: THREE.DoubleSide });
   const tire = new THREE.MeshStandardMaterial({ color: '#111519', roughness: 0.88, metalness: 0.02 });
   const dark = new THREE.MeshStandardMaterial({ color: '#0d141c', roughness: 0.65, metalness: 0.18 });
+  const wheelWell = new THREE.MeshStandardMaterial({ color: '#080c12', roughness: 0.82, metalness: 0.05, side: THREE.BackSide });
   const plastic = new THREE.MeshStandardMaterial({ color: '#131b24', roughness: 0.42, metalness: 0.22 });
   const aisleFloor = new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.62, metalness: 0.06, color: '#cbd3dc' });
   const dashCluster = new THREE.MeshBasicMaterial({ map: dashTex, toneMapped: false });
@@ -380,19 +454,7 @@ export function createBusMaterials(dims: BusDims): BusMaterials {
     liner,
     reveal: new THREE.MeshStandardMaterial({ color: '#080c12', roughness: 0.6, metalness: 0.15, side: THREE.DoubleSide }),
     rubber: new THREE.MeshStandardMaterial({ color: '#0d1218', roughness: 0.58, metalness: 0.1 }),
-    glass: new THREE.MeshPhysicalMaterial({
-      color: '#0e2638',
-      roughness: 0.03,
-      metalness: 0.04,
-      transparent: true,
-      opacity: 0.36,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-      envMapIntensity: 1.25,
-      clearcoat: 1,
-      clearcoatRoughness: 0.02,
-      reflectivity: 0.9,
-    }),
+    glass: createGlass(),
     chrome: new THREE.MeshStandardMaterial({ color: '#dce3ea', metalness: 0.96, roughness: 0.14, envMapIntensity: 1.4 }),
     lens: new THREE.MeshPhysicalMaterial({ color: '#9eb8c8', roughness: 0.04, metalness: 0.15, transparent: true, opacity: 0.82, envMapIntensity: 1.6, clearcoat: 1 }),
     drl,
@@ -401,6 +463,9 @@ export function createBusMaterials(dims: BusDims): BusMaterials {
     sign: new THREE.MeshBasicMaterial({ map: sign, toneMapped: false }),
     white: new THREE.MeshStandardMaterial({ color: '#e6ecf2', roughness: 0.34, metalness: 0.12 }),
     black: new THREE.MeshStandardMaterial({ color: '#090e15', roughness: 0.32, metalness: 0.25 }),
+    fabric: new THREE.MeshStandardMaterial({ color: '#2a3953', roughness: 0.9, metalness: 0.02, bumpMap: weave, bumpScale: 0.3 }),
+    trim: new THREE.MeshStandardMaterial({ color: '#8d9aa8', roughness: 0.36, metalness: 0.62, side: THREE.DoubleSide }),
+    plate: new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.42, metalness: 0.08, emissive: new THREE.Color('#ffffff'), emissiveMap: plateTex, emissiveIntensity: 0.12 }),
   };
 
   const owned: Array<{ dispose: () => void }> = [
@@ -411,15 +476,18 @@ export function createBusMaterials(dims: BusDims): BusMaterials {
     dashTex,
     wordmarkTex,
     contactTex,
+    plateTex,
     paint,
     tail,
     ceiling,
     rackLed,
     liner,
     seat,
+    curtain,
     metal,
     tire,
     dark,
+    wheelWell,
     plastic,
     aisleFloor,
     dashCluster,
@@ -440,10 +508,12 @@ export function createBusMaterials(dims: BusDims): BusMaterials {
     rackLed,
     liner,
     seat,
+    curtain,
     paint,
     metal,
     tire,
     dark,
+    wheelWell,
     plastic,
     aisleFloor,
     dashCluster,
@@ -458,11 +528,11 @@ export function createBusMaterials(dims: BusDims): BusMaterials {
     update: (rearGlow, interiorLight, darkness) => {
       tail.color.copy(C_TAIL_OFF).lerp(C_TAIL_ON, rearGlow);
       ceiling.color.copy(C_LAMP_OFF).lerp(C_LAMP_ON, 0.35 + 0.65 * interiorLight);
-      rackLed.color.set('#55606c').lerp(new THREE.Color('#ffe7c2'), 0.35 + 0.65 * interiorLight);
+      rackLed.color.copy(C_STRIP_OFF).lerp(C_STRIP_ON, 0.35 + 0.65 * interiorLight);
       tailHalo.opacity = rearGlow * 0.65;
       groundGlow.opacity = rearGlow * 0.42;
       headHalo.opacity = 0.18 + 0.28 * darkness;
-      liner.emissiveIntensity = 0.04 + 0.11 * interiorLight;
+      liner.emissiveIntensity = 0.04 + 0.1 * interiorLight;
       seat.emissiveIntensity = 0.015 + 0.025 * interiorLight;
     },
   };

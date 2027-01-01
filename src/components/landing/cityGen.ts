@@ -19,7 +19,11 @@ export const FACADE_STYLES = [
   { cellW: 2.2, cellH: 3.6 }, // torre corporativa (cortina de vidro)
   { cellW: 3.2, cellH: 3.1 }, // residencial contemporâneo
   { cellW: 3.8, cellH: 3.4 }, // edifício de concreto com janelas em fita
+  { cellW: 3.2, cellH: 3.1 }, // residencial em tijolo (mesma modulação do contemporâneo)
 ] as const;
+
+/** Atlas das vitrines (`createShopTexture`): cada célula é uma loja completa, com letreiro e interior. */
+export const SHOP_ATLAS = { cols: 4, rows: 2 } as const;
 
 export function rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -62,6 +66,7 @@ class Builder {
     color: THREE.Color | string,
     uvFn?: (u: number, v: number) => [number, number],
     roofColor?: THREE.Color | string,
+    withBottom = false,
   ): void {
     const f = uvFn ?? ((): [number, number] => [0.01, 0.99]);
     this.quad([[x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1]], [1, 0, 0], [f(z1, y0), f(z0, y0), f(z0, y1), f(z1, y1)], color);
@@ -70,6 +75,8 @@ class Builder {
     this.quad([[x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0]], [0, 0, -1], [f(x1, y0), f(x0, y0), f(x0, y1), f(x1, y1)], color);
     const rc = roofColor ?? color;
     this.quad([[x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0]], [0, 1, 0], [[0.01, 0.99], [0.01, 0.99], [0.01, 0.99], [0.01, 0.99]], rc);
+    // face de baixo só onde a câmera pode vê-la (marquises e sacadas)
+    if (withBottom) this.quad([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0], [[0.01, 0.99], [0.01, 0.99], [0.01, 0.99], [0.01, 0.99]], color);
   }
 
   build(withUv: boolean): THREE.BufferGeometry {
@@ -99,8 +106,9 @@ const WALL_TINTS: string[][] = [
   ['#5f788f', '#4e677d', '#738ca1', '#455b70'],
   ['#9b9388', '#898178', '#a5a39c', '#7a8791', '#8e7466'],
   ['#717880', '#87857f', '#5c6873', '#7a726c'],
+  ['#8d5642', '#9a6750', '#7a4a3c', '#a3745a'],
 ];
-const SHOP_COLORS = ['#ffd89b', '#ffebc9', '#ffc38b', '#bfe0ff', '#ffe2ad'];
+const SHOP_COLORS = ['#fff0d6', '#ffffff', '#ffe4c4', '#e8f2ff', '#fff6e4'];
 const CANOPY_COLORS = ['#182332', '#212b38', '#2a303a', '#1b2b42', '#2e2926'];
 
 export interface CityGeometry {
@@ -110,7 +118,7 @@ export interface CityGeometry {
 }
 
 export function buildCityGeometry(): CityGeometry {
-  const facade = [new Builder(), new Builder(), new Builder()];
+  const facade = FACADE_STYLES.map(() => new Builder());
   const details = new Builder();
   const shopGlow = new Builder();
   const roofGrey = ['#4a545e', '#5d6873', '#3b444d'];
@@ -124,10 +132,13 @@ export function buildCityGeometry(): CityGeometry {
 
   for (const row of rows) {
     const r = rng(row.seed);
+    // gerador separado para os enfeites: acrescentar detalhes não muda o traçado dos prédios
+    const deco = rng(row.seed + 1000);
     let z = STREET.zMin - r() * 6;
     while (z < STREET.zMax) {
-      const style = Math.floor(r() * 3) as 0 | 1 | 2;
-      const { cellW, cellH } = FACADE_STYLES[style];
+      const form = Math.floor(r() * 3) as 0 | 1 | 2;
+      const style = form === 1 && deco() < 0.55 ? 3 : form;
+      const { cellW, cellH } = FACADE_STYLES[form];
       const w = Math.max(cellW * 3, Math.round((row.width[0] + r() * (row.width[1] - row.width[0])) / cellW) * cellW);
       const d = row.depth[0] + r() * (row.depth[1] - row.depth[0]);
       const h = Math.max(cellH * 3, Math.round(row.height(r) / cellH) * cellH);
@@ -169,8 +180,8 @@ export function buildCityGeometry(): CityGeometry {
         details.box(x0 - 0.12, x1 + 0.12, h1 - 0.35, h1 + 0.45, z0 - 0.12, z1 + 0.12, trimCol);
 
         // Brises arquitetônicos verticais em alguns prédios modernos
-        if (style !== 1 && r() < 0.65) {
-          const finStep = cellW * (style === 0 ? 1 : 2);
+        if (form !== 1 && r() < 0.65) {
+          const finStep = cellW * (form === 0 ? 1 : 2);
           for (let fz = z0 + finStep; fz < z1 - 0.5; fz += finStep) {
             details.box(
               Math.min(faceX, faceX + nx * 0.28),
@@ -182,6 +193,37 @@ export function buildCityGeometry(): CityGeometry {
               trimCol,
             );
           }
+        }
+      }
+
+      // Fachada próxima: lajes marcadas, sacadas nos residenciais e caixas-d'água
+      if (row.shops) {
+        const front = (depth: number): [number, number] => [Math.min(faceX, faceX + nx * depth), Math.max(faceX, faceX + nx * depth)];
+        const floors = Math.min(7, Math.floor(h1 / cellH));
+        if (form !== 0) {
+          const ledge = tint.clone().multiplyScalar(0.78);
+          for (let k = 2; k < floors; k++) details.box(...front(0.1), k * cellH - 0.07, k * cellH + 0.05, z0, z1, ledge, undefined, undefined, true);
+        }
+        if (form === 1 && deco() < 0.78) {
+          const guard = style === 3 ? '#2b3038' : '#3a4654';
+          const step = deco() < 0.5 ? 1 : 2; // todas as colunas ou colunas alternadas
+          // as janelas da textura são alinhadas a múltiplos de cellW no mundo
+          for (let bz = Math.ceil((z0 + 0.4) / cellW) * cellW + cellW / 2; bz < z1 - cellW / 2; bz += cellW * step) {
+            for (let k = 2; k < Math.min(6, floors); k++) {
+              const y = k * cellH;
+              const za = bz - cellW * 0.38;
+              const zb = bz + cellW * 0.38;
+              details.box(...front(0.85), y + 0.02, y + 0.14, za, zb, tint.clone().multiplyScalar(0.7), undefined, undefined, true);
+              const rail = [faceX + nx * 0.8, faceX + nx * 0.85].sort((a, b) => a - b) as [number, number];
+              details.box(...rail, y + 0.14, y + 0.56, za, zb, guard);
+              details.box(...rail, y + 0.98, y + 1.04, za, zb, '#c3ccd6');
+            }
+          }
+        }
+        if (deco() < 0.4) {
+          const tz = z0 + (z1 - z0) * (0.2 + 0.6 * deco());
+          const [ta, tb] = [faceX - nx * 1.2, faceX - nx * 3].sort((a, b) => a - b);
+          details.box(ta, tb, h1 + 0.45, h1 + 2.1, tz - 0.9, tz + 0.9, '#57636f');
         }
       }
 
@@ -205,21 +247,27 @@ export function buildCityGeometry(): CityGeometry {
           const seg = Math.min(z1 - 0.6 - sz, 4.2 + r() * 4.2);
           const c = SHOP_COLORS[Math.floor(r() * SHOP_COLORS.length)];
           const xa = faceX + nx * 0.08;
-          const panes = Math.max(1, Math.round(seg / 1.8));
-          const pw = seg / panes;
-          for (let k = 0; k < panes; k++) {
-            const a = sz + k * pw + 0.08;
-            const b = sz + (k + 1) * pw - 0.08;
-            const pc = new THREE.Color(c).multiplyScalar(0.68 + 0.26 * r());
+          // um sorteio por vão de vidro (mantém o traçado anterior); o primeiro define o brilho da loja
+          const tones = Array.from({ length: Math.max(1, Math.round(seg / 1.8)) }, () => r());
+          const units = seg > 6.2 ? 2 : 1;
+          for (let k = 0; k < units; k++) {
+            const a = sz + (k * seg) / units + 0.06;
+            const b = sz + ((k + 1) * seg) / units - 0.06;
+            const variant = Math.floor(deco() * SHOP_ATLAS.cols * SHOP_ATLAS.rows);
+            const u0 = (variant % SHOP_ATLAS.cols) / SHOP_ATLAS.cols;
+            const u1 = u0 + 1 / SHOP_ATLAS.cols;
+            const v1 = 1 - Math.floor(variant / SHOP_ATLAS.cols) / SHOP_ATLAS.rows;
+            const v0 = v1 - 1 / SHOP_ATLAS.rows;
+            const pc = new THREE.Color(c).multiplyScalar(0.8 + 0.2 * tones[0]);
             shopGlow.quad(
-              [[xa, 0.45, nx > 0 ? b : a], [xa, 0.45, nx > 0 ? a : b], [xa, 3.85, nx > 0 ? a : b], [xa, 3.85, nx > 0 ? b : a]],
+              [[xa, 0.3, nx > 0 ? b : a], [xa, 0.3, nx > 0 ? a : b], [xa, 3.86, nx > 0 ? a : b], [xa, 3.86, nx > 0 ? b : a]],
               [nx, 0, 0],
-              [[0, 0], [1, 0], [1, 1], [0, 1]],
+              [[u0, v0], [u1, v0], [u1, v1], [u0, v1]],
               pc,
             );
           }
           const canopy = CANOPY_COLORS[Math.floor(r() * CANOPY_COLORS.length)];
-          details.box(Math.min(faceX, faceX + nx * 1.15), Math.max(faceX, faceX + nx * 1.15), 3.9, 4.18, sz, sz + seg, canopy);
+          details.box(Math.min(faceX, faceX + nx * 1.15), Math.max(faceX, faceX + nx * 1.15), 3.9, 4.18, sz, sz + seg, canopy, undefined, undefined, true);
           // Pilares estruturais do embasamento entre lojas
           details.box(
             Math.min(faceX, faceX + nx * 0.24),
@@ -237,7 +285,7 @@ export function buildCityGeometry(): CityGeometry {
     }
   }
 
-  return { facades: facade.map((b) => b.build(true)), details: details.build(false), shopGlow: shopGlow.build(false) };
+  return { facades: facade.map((b) => b.build(true)), details: details.build(false), shopGlow: shopGlow.build(true) };
 }
 
 export interface Placed {
@@ -247,11 +295,30 @@ export interface Placed {
   r: number;
 }
 
-/** Postes de iluminação e árvores. `dir`: -1 direita (aponta para a via), +1 esquerda. */
-export function buildStreetFurniture(compact: boolean): { lamps: Array<{ x: number; z: number; dir: 1 | -1 }>; trees: Placed[] } {
-  const lamps: Array<{ x: number; z: number; dir: 1 | -1 }> = [];
+export interface Spot {
+  x: number;
+  z: number;
+}
+
+export interface StreetFurniture {
+  lamps: Array<Spot & { dir: 1 | -1 }>;
+  trees: Placed[];
+  /** Praça à direita (entre a calçada e os prédios): floreiras, bancos e balizadores. */
+  planters: Spot[];
+  benches: Spot[];
+  bollards: Spot[];
+}
+
+/** Postes, árvores e mobiliário da praça. `dir`: -1 direita (aponta para a via), +1 esquerda. */
+export function buildStreetFurniture(compact: boolean): StreetFurniture {
+  const lamps: StreetFurniture['lamps'] = [];
   const trees: Placed[] = [];
+  const planters: Spot[] = [];
+  const benches: Spot[] = [];
+  const bollards: Spot[] = [];
   const r = rng(77);
+  // o lado direito perto do embarque fica livre de árvores e postes: é o corredor de visão da câmera
+  const inCameraView = (z: number): boolean => z > -40 && z < 6;
   for (let z = STREET.zMin + 4; z < STREET.zMax; z += 20) {
     if (!(z + 2 > -34 && z + 2 < 8)) lamps.push({ x: 6.3, z: z + 2, dir: -1 });
     lamps.push({ x: -9.9, z: z - 8 + 20, dir: 1 });
@@ -259,8 +326,17 @@ export function buildStreetFurniture(compact: boolean): { lamps: Array<{ x: numb
   const step = compact ? 14 : 11;
   for (let z = STREET.zMin; z < STREET.zMax; z += step) {
     const jz = z + r() * 3;
-    if (!(jz > -40 && jz < 6)) trees.push({ x: 8.7, z: jz, s: 0.85 + r() * 0.4, r: r() * 6 });
+    if (!inCameraView(jz)) trees.push({ x: 8.7, z: jz, s: 0.85 + r() * 0.4, r: r() * 6 });
     trees.push({ x: -11.4, z: jz + step / 2, s: 0.9 + r() * 0.45, r: r() * 6 });
   }
-  return { lamps, trees };
+  for (let z = STREET.zMin + 8; z < STREET.zMax; z += compact ? 30 : 18) {
+    const jz = z + r() * 4;
+    if (!inCameraView(jz)) trees.push({ x: 13.8, z: jz, s: 0.7 + r() * 0.3, r: r() * 6 });
+  }
+  for (let z = STREET.zMin + 3; z < STREET.zMax; z += compact ? 16 : 10) {
+    planters.push({ x: 11.2, z });
+    benches.push({ x: 10.7, z: z + 4.2 });
+  }
+  for (let z = STREET.zMin + 1; z < STREET.zMax; z += compact ? 6 : 3.2) bollards.push({ x: 9.75, z });
+  return { lamps, trees, planters, benches, bollards };
 }

@@ -31,10 +31,11 @@ Os testes **não** enfraquecem `firestore.rules`: o emulador carrega o mesmo arq
 
 | Comando | Camada | Precisa de emulador |
 |---|---|---|
-| `npm run typecheck` | Tipos (`src`, `tests`, `e2e`, `playwright.config.ts`) | não |
+| `npm run typecheck` | Tipos (`src`, `tests`, `e2e`, configurações do Playwright) | não |
 | `npm test` | Unitários e de componentes (Vitest + jsdom) | não |
 | `npm run test:rules` | Regras do Firestore, concorrência, cancelamento, recuperação de falhas | sim (Firestore) |
 | `npm run e2e:install` e `npm run test:e2e` | Playwright: fluxos do passageiro e do administrador | sim (Auth + Firestore) |
+| `npm run test:landing` | Fumaça da jornada 3D no navegador (exige o Chromium do Playwright) | não |
 | `npm run build` | Typecheck + build de produção | não |
 | `npm run validate` | Todos os anteriores, em sequência | sim |
 
@@ -66,6 +67,7 @@ cada teste recria seus próprios dados.
 | `tests/unit/bookings.recovery.test.ts` | `createReservation` contra um Firestore **simulado em memória** com falhas injetadas: sem falha; rede antes do commit (`NETWORK`); falha depois do commit (`OUTCOME_UNKNOWN`) com e sem verificação posterior; resposta só do cache não vale como prova; reenvio com a mesma chave; corrida com a mesma chave; corrida com outra pessoa; chave reutilizada com outros assentos |
 | `tests/unit/cancelReservation.test.ts` | mensagens de `cancelReservation` em erro de conexão, reserva já cancelada e permissão negada |
 | `tests/components/TripSeatsBooking.test.tsx` | tela de assentos: falha de rede (seleção e dados preservados), reenvio com a mesma chave, nova chave quando os dados mudam, duplo envio síncrono (um único `createReservation`), assento tomado, resultado desconhecido mantém a seleção |
+| `tests/unit/webgl.test.ts` | `watchContextLoss`: avisa na perda real de contexto e para de ouvir ao ser removido |
 | demais arquivos de `tests/unit` e `tests/components` | pré-existentes (layout, seleção, validadores, mapa de assentos, UI) |
 
 Limite: o Firestore simulado **não** valida as regras nem o comportamento real do servidor; ele só prova a lógica do cliente
@@ -88,6 +90,12 @@ Limite: o Firestore simulado **não** valida as regras nem o comportamento real 
 |---|---|
 | `e2e/passenger.spec.ts` | fluxo completo (viagens → assentos → dados → código) com conferência no banco; assento ocupado bloqueado; assento tomado durante a seleção; limite de 6; dados inválidos; viagens cancelada/fechada/passada; falha de conexão com nova tentativa que gera uma única reserva; duas pessoas (dois contextos de navegador) no mesmo assento |
 | `e2e/admin.spec.ts` | login, painel, viagens, localizar e cancelar reserva (status, assentos liberados e auditoria no banco); redirecionamento sem login; usuário comum sem acesso; admin desativado sem acesso |
+
+### 4. Fumaça da landing (`npm run test:landing`, sem emulador)
+
+| Arquivo | Cenários |
+|---|---|
+| `e2e/landing.spec.ts` | cena 3D carrega sem erros de página; rolar para longe e voltar; movimento reduzido; sem WebGL; celular sem rolagem horizontal |
 
 ## Como interpretar falhas
 
